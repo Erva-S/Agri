@@ -305,3 +305,22 @@ test('trial supports two allowed recipients and preserves provider verification'
   assert.equal((await send('+919876543212')).status,403)
   assert.deepEqual(calls,['+919876543210','+919876543211'])
 })
+
+test('app and webhook listeners return distinct JSON call errors without placing calls',async t=>{
+  const db=require('./registrations')(':memory:')
+  const app=createApp({},()=>assert.fail('unexpected provider call'),undefined,db)
+  for(const [handler,status] of [[app,400],[app.webhooks,404]]) {
+    const server=handler.listen(0,'127.0.0.1')
+    t.after(()=>server.close())
+    await require('node:events').once(server,'listening')
+    const base='http://127.0.0.1:'+server.address().port
+    const response=await fetch(base+'/api/call',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
+    assert.equal(response.status,status)
+    assert.match(response.headers.get('content-type'),/application\/json/)
+    assert.ok((await response.json()).error)
+    const health=await fetch(base+'/api/health')
+    assert.equal(health.status,handler===app?200:404)
+    assert.match(health.headers.get('content-type'),/application\/json/)
+  }
+  db.close()
+})
