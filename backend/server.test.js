@@ -172,3 +172,136 @@ test('trial rejection with code zero is surfaced without leaking details',async 
   assert.match(error,/trial account/)
   assert.doesNotMatch(error,/secret/)
 })
+
+test('loginToken status transitions: pending -> verified, wrong token, and expiry',async t=>{
+  const phone='+919876543210'
+  const db=require('./registrations')(':memory:')
+  t.after(()=>db.close())
+  const app=createApp({
+    PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
+    LOGIN_TOKEN_TTL_MS:'60000'
+  },()=>({calls:{create:async()=>({sid:'CA_STATUS_1',status:'queued'})}}),
+  async(_m,field,text,lang)=>({value:text,reply:lang.confirm[field==='name'?0:1]}),db)
+  const server=app.listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await require('node:events').once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port
+
+  const callRes=await fetch(url+'/api/call',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone,consent:true,aadhaarLast4:'4321'})})
+  assert.equal(callRes.status,202)
+  const {loginToken}=await callRes.json()
+  assert.match(loginToken,/^[a-f0-9]{64}$/)
+
+  // Wrong or missing token returns expired (CallSid alone cannot be used)
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':'wrong'}})).json(),{status:'expired'})
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':'CA_STATUS_1'}})).json(),{status:'expired'})
+  assert.deepEqual(await (await fetch(url+'/api/call/status')).json(),{status:'expired'})
+
+  // Valid token starts as pending
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json(),{status:'pending'})
+
+  // Drive voice webhook through to save
+  const tunnel=app.webhooks.listen(0,'127.0.0.1')
+  t.after(()=>tunnel.close())
+  await require('node:events').once(tunnel,'listening')
+  const hookBase='http://127.0.0.1:'+tunnel.address().port
+  const sendHook=async(p,params)=>{
+    const body={AccountSid:'mock',CallSid:'CA_STATUS_1',...params}
+    const sig=twilio.getExpectedTwilioSignature('mock',origin+p,body)
+    const r=await fetch(hookBase+p,{method:'POST',body:new URLSearchParams(body),headers:{'X-Twilio-Signature':sig}})
+    assert.equal(r.status,200)
+  }
+  await sendHook('/api/voice',{})
+  await sendHook('/api/handle-keypress?turn=1',{Digits:'1'})
+  await sendHook('/api/handle-keypress?turn=2',{SpeechResult:'Kiran Patel'})
+  await sendHook('/api/handle-keypress?turn=3',{Digits:'1'})
+  await sendHook('/api/handle-keypress?turn=4',{SpeechResult:'Anand'})
+  await sendHook('/api/handle-keypress?turn=5',{Digits:'1'})
+
+  const verifiedPayload = await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json()
+  assert.equal(verifiedPayload.status,'verified')
+  assert.equal(verifiedPayload.name,'Kiran Patel')
+  assert.equal(verifiedPayload.village,'Anand')
+  assert.equal(verifiedPayload.language,'en-IN')
+  assert.equal(verifiedPayload.phone,phone)
+  assert.match(verifiedPayload.sessionToken,/^[a-f0-9]{64}$/)
+
+  // Manual sign-in must NOT overwrite or expose verified farmer's data
+  const manualBlocked = await fetch(url+'/api/farmer/manual-signin',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Fake',village:'Other',phone})
+  })
+  assert.equal(manualBlocked.status,409)
+
+  // Verified farmer creates a field + booking (status=requested, source_channel=app)
+  const verifiedBook = await fetch(url+'/api/farmer/bookings',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-farmer-session':verifiedPayload.sessionToken},
+    body:JSON.stringify({
+      serviceCode:'ROTAVATOR',
+      requestedSlotStart:'2026-10-12T03:30:00.000Z',
+      requestedSlotEnd:'2026-10-14T11:30:00.000Z',
+      paymentMethod:'Cash on Delivery',
+      totalPayableInr:11000,
+      field:{name:'East Plot',village:'Anand',areaAcres:4.5,crop:'Wheat'}
+    })
+  })
+  assert.equal(verifiedBook.status,201)
+  const vbJson = await verifiedBook.json()
+  assert.equal(vbJson.booking.status,'requested')
+  assert.equal(vbJson.booking.source_channel,'app')
+
+  // Unverified manual sign-in with another phone sees ONLY its own created records
+  const unverifiedRes = await fetch(url+'/api/farmer/manual-signin',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Manu',village:'Pipariya',phone:'+919876540001'})
+  })
+  assert.equal(unverifiedRes.status,201)
+  const {sessionToken:unvToken} = await unverifiedRes.json()
+  const unvList = await (await fetch(url+'/api/farmer/bookings',{headers:{'x-farmer-session':unvToken}})).json()
+  assert.equal(unvList.bookings.length,0)
+
+  // Expiry check with short TTL
+  const expApp=createApp({
+    PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
+    LOGIN_TOKEN_TTL_MS:'30'
+  },()=>({calls:{create:async()=>({sid:'CA_EXP_1',status:'queued'})}}),undefined,db)
+  const expServer=expApp.listen(0,'127.0.0.1')
+  t.after(()=>expServer.close())
+  await require('node:events').once(expServer,'listening')
+  const expUrl='http://127.0.0.1:'+expServer.address().port
+  const expCall=await fetch(expUrl+'/api/call',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone,consent:true})})
+  const {loginToken:expToken}=await expCall.json()
+  await new Promise(r=>setTimeout(r,60))
+  assert.deepEqual(await (await fetch(expUrl+'/api/call/status',{headers:{'x-login-token':expToken}})).json(),{status:'expired'})
+})
+
+test('trial supports two allowed recipients and preserves provider verification', async t => {
+  const calls = []
+  const db = require('./registrations')(':memory:')
+  const app = createApp({
+    PUBLIC_BASE_URL: origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_MODE:'trial',
+    TWILIO_VERIFIED_TO:'+919876543210, +919876543211'
+  }, () => ({ calls: { create: async ({to}) => {
+    calls.push(to)
+    if (to.endsWith('1')) throw {status:400,code:21219,message:'trial accounts'}
+    return {sid:'test',status:'queued'}
+  } } }), undefined, db)
+  const server = app.listen(0,'127.0.0.1')
+  t.after(() => { server.close(); db.close() })
+  await require('node:events').once(server,'listening')
+  const send = phone => fetch('http://127.0.0.1:'+server.address().port+'/api/call',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,consent:true})
+  })
+  assert.equal((await send('+919876543210')).status,202)
+  const denied = await send('+919876543211')
+  assert.equal(denied.status,403)
+  assert.match((await denied.json()).error,/Twilio requires verification/)
+  assert.equal((await send('+919876543212')).status,403)
+  assert.deepEqual(calls,['+919876543210','+919876543211'])
+})

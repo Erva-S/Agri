@@ -45,6 +45,9 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
   const {TWILIO_ACCOUNT_SID:sid, TWILIO_AUTH_TOKEN:token, TWILIO_FROM_NUMBER:from,
     TWILIO_MODE:mode='trial', TWILIO_VERIFIED_TO:verified} = env
   const origin = publicOrigin(env.PUBLIC_BASE_URL)
+  // Local allowlist only. Twilio still verifies the recipient on each trial call.
+  const trialRecipients = (verified || '').split(',').map(number => number.trim())
+
   // Only this sub-app is exposed by the development tunnel.
   app.webhooks = express()
   // A stale Quick Tunnel can still resolve but point at a different process.
@@ -147,6 +150,21 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       return fail(403,'Use the verified recipient configured for this trial.')
     if (!origin) return fail(503,'Set PUBLIC_BASE_URL to your public HTTPS origin in .env and restart.')
     if (pending.has(to)) return fail(429,'A call was already requested. Wait one minute.')
+    windowMs: 60000, limit: 5, message: { error: 'Too many requests. Wait one minute and try again.' }
+  }), express.json({ limit: '2kb' }), async (req, res) => {
+    const { phone: to, consent, aadhaarLast4 = '' } = req.body || {}
+    const fail = (status, error) => res.status(status).json({ error })
+    if (!valid(to)) return fail(400, 'Enter a valid phone number with country code.')
+    if (consent !== true) return fail(400, 'Please agree to receive the automated call.')
+    if (typeof aadhaarLast4 !== 'string' || (aadhaarLast4 !== '' && !/^\d{4}$/.test(aadhaarLast4)))
+      return fail(400, 'Enter only the last four digits or leave the field blank.')
+    if (!sid || !token || !valid(from) || !['trial', 'paid'].includes(mode)
+      || (mode === 'trial' && !trialRecipients.every(valid)))
+      return fail(503, 'Check Twilio credentials, mode and phone numbers in .env, then restart.')
+    if (mode === 'trial' && !trialRecipients.includes(to))
+      return fail(403, 'This number is not on the Dharti trial list. Ask the administrator to add it and verify it in Twilio.')
+    if (!origin) return fail(503, 'Set PUBLIC_BASE_URL to your public HTTPS origin in .env and restart.')
+    if (pending.has(to)) return fail(429, 'A call was already requested. Wait one minute.')
     pending.add(to)
     if(!await reachable()){
       pending.delete(to)
@@ -174,6 +192,11 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       console.warn('Call request failed', {status:err.status, code:err.code})
       if (mode==='trial' && err.status===400 && /trial accounts|disallowed parameters/i.test(err.message))
         return fail(400,'Twilio rejected the custom call on this trial account. Check Try out Voice for supported templates and custom webhook access.')
+      console.warn('Call request failed', { status: err.status, code: err.code })
+      if (mode === 'trial' && Number(err.code) === 21219)
+        return fail(403, 'Twilio requires verification. Add this number in Try out Voice and enter the verification code there.')
+      if (mode === 'trial' && err.status === 400 && /trial accounts|disallowed parameters/i.test(err.message))
+        return fail(400, 'Twilio rejected the custom call on this trial account. Check Try out Voice for supported templates and custom webhook access.')
       const messages = {
         20003:'Check your Twilio credentials.',
         21211:'Invalid destination number.',
