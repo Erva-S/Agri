@@ -1,0 +1,34 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:flex;flex-direction:column;background:radial-gradient(ellipse at top,#def5ea,transparent 72%),#f7faf8;color:#102f29;font:16px/1.5 system-ui,sans-serif}
+a{text-decoration:none;color:inherit}
+header{padding:26px 5vw}
+header a{display:inline-flex;align-items:center;gap:12px;font-size:24px;font-weight:750;letter-spacing:-1px}
+i,i:after,i:before{display:block;background:#08745b;width:5px;height:30px;border-radius:6px}
+i{position:relative;margin:0 10px;transform:rotate(15deg)}
+i:before,i:after{content:"";position:absolute;top:6px;left:-9px;height:18px}
+i:after{left:9px}
+main{flex:1;display:grid;place-items:center;padding:16px}
+section{width:min(100%,460px);min-width:0;padding:48px clamp(20px,5vw,42px) 38px;text-align:center;background:white;border:1px solid #dfebe5;border-radius:26px;box-shadow:0 18px 55px #103e3010}
+.art{display:grid;place-items:center;margin:10px auto 40px;width:88px;height:88px;border-radius:50%;background:#cbf5e2;color:#057158;box-shadow:0 0 0 12px #e8faf1,0 0 0 24px #f5fcf8}
+h1{font-size:clamp(24px,5vw,32px);letter-spacing:-1.2px;line-height:1.2;margin:0}
+p{color:#586d68;margin:14px auto 30px;max-width:310px}
+button,.button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;background:#076b54;color:white;font:inherit;font-weight:650;height:54px;border:0;border-radius:12px;cursor:pointer}
+button:hover,.button:hover{background:#045340}
+span{font-size:22px}
+form{text-align:left;font-size:15px}
+label{font-weight:600}
+.row,.agree{display:flex;gap:10px;margin:8px 0 22px}
+select,#phone{min-width:0;border:1px solid #bccdc6;border-radius:10px;background:white;padding:12px;font:inherit;color:inherit}
+select{width:115px}
+#phone{flex:1}
+#last4{width:100%;border:1px solid #bccdc6;border-radius:10px;padding:12px;font:inherit}
+.agree,.back,footer{font-size:14px;color:#50665f;font-weight:400}
+input[type=checkbox]{margin:2px 0;accent-color:#076b54;width:18px;height:18px;flex:none}
+.back{display:inline-block;margin-top:22px}
+.back:hover{text-decoration:underline}
+footer{text-align:center;padding:32px}
+[role=status]:not(:empty){margin-top:16px;color:#076b54}
+[role=status].error{color:#ac3026}
+button:disabled{opacity:.75;cursor:wait}
+button:disabled:before{content:"";width:16px;height:16px;border:2px solid white;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
