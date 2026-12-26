@@ -29,7 +29,14 @@ For each job assigned to `auth.uid()`, the Operator App reads:
 
 Dispatch creates a job with a unique `job_code`, matching farmer and field, an active operator profile, and an increasing timestamptz slot. The database generates `id` and defaults `status` to `assigned`. The booking link and staff note are optional. A booking alone does not assign work.
 
-Insert one `job_equipment` row per machine with `job_id` and `machine_id`. Mark the tractor or other hour-meter machine primary. Start requires a machine with `meter_unit = 'hours'`, preferring primary then lowest machine UUID. Use `none` for unmetered implements. The server checks `last_meter_reading` and records one start per job, using server time even if a client supplies `p_started_at`. Keep the operator and equipment stable after start. Use a new job ID for a new start.
+Insert one `job_equipment` row per machine with `job_id` and `machine_id`. Mark the tractor or other hour-meter machine primary. Start requires a machine with `meter_unit = 'hours'`, preferring primary then lowest machine UUID. Use `none` for unmetered implements. The server checks `last_meter_reading` and records one start per job, using server time even if a client supplies `p_started_at`. Keep the operator and equipment stable after start. Use a new job ID for a new start. Migration 000004 pins `job_work_logs.meter_machine_id` at start. Check older jobs against their assignment before migration, as earlier versions did not record the machine ID.
+
+## Finish and review contract
+
+Pass `p_expected_version` from `job_work_logs.current_revision_version` and nullable `p_ended_at` with the other finish parameters. Only in-progress jobs accept a new revision. The end time defaults to the previous end on correction or the server clock on first submission. Each revision snapshots the service, machine, start and end times, readings, meter hours, downtime, actual acres, notes, photo path and original billing unit. Elapsed time is the difference between timestamps. No payable time is inferred.
+
+Only the active assigned operator may record the farmer's choice for the current pending revision. One decision per revision is enforced. The channel is `operator_device` under the operator session, without separate identity verification. For billing join the confirmed decision to its exact revision by `revision_id`. Corrections create a new revision on resubmission. The trusted machine meter advances on confirmation.
+
 
 ## 3. Output Records Written by the Operator App
 
@@ -62,8 +69,8 @@ Both logging RPCs require an active assigned operator and `jobs.status = 'in_pro
 
 ### Photo Storage Contract
 - Bucket: `field-photos` (private, `public = false`)
-- Object path: `<operator_uid>/<job_id>/<timestamp>_<uuid>.jpg`
-- Access: Authenticated operator scoped to their own `<operator_uid>` prefix; staff/admin/farmer modules should access via signed URLs or server-side policies once integrated.
+- Object path: `<operator_uid>/<job_id>/<uuid>.<image-extension>`
+- Access: The signed-in operator must own the job and the path prefix. Upload a fresh JPEG, PNG or WebP object for replacements. Previously issued signed URLs expire after one hour.
 
 ### Job Lifecycle States
 ```

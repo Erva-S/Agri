@@ -24,12 +24,14 @@ class StatusBadge extends StatelessWidget {
         children: [
           Icon(style.icon, size: 15, color: style.fg),
           const SizedBox(width: 5),
-          Text(
-            s.statusLabel(status),
-            style: TextStyle(
-              color: style.fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              s.statusLabel(status),
+              style: TextStyle(
+                color: style.fg,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
