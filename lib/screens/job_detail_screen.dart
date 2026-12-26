@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,8 +9,10 @@ import '../models/operator_models.dart';
 import '../repositories/operator_repository.dart';
 import '../services/draft_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/rental/info_card.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/field_photo.dart';
+import 'active_job_screen.dart';
 import 'farmer_review_screen.dart';
 import 'finish_job_screen.dart';
 import 'job_log_sheet.dart';
@@ -265,11 +268,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_job.jobCode),
+        title: Text('Job Details • #${_job.jobCode}'),
         actions: [
           IconButton(
             onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(LucideIcons.map),
           ),
         ],
       ),
@@ -391,12 +394,191 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            // Route Map + Pre-trip Checklist matching reference UI
+            InfoCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  Container(
+                    height: 112,
+                    width: double.infinity,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFE7EDE0),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(11),
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 28,
+                          bottom: 24,
+                          child: Row(
+                            children: const [
+                              Icon(
+                                Icons.circle,
+                                size: 12,
+                                color: AppTheme.infoBlue,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Current location',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Positioned(
+                          right: 32,
+                          top: 22,
+                          child: Column(
+                            children: [
+                              const Icon(
+                                LucideIcons.mapPin,
+                                size: 22,
+                                color: AppTheme.primaryGreen,
+                              ),
+                              Text(
+                                _job.village,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.navigation,
+                          size: 14,
+                          color: AppTheme.primaryGreen,
+                        ),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            '22 mins • 3.2 km',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Navigate with GPS',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            InfoCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.check,
+                        size: 15,
+                        color: AppTheme.primaryGreen,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Machine inspected',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.check,
+                        size: 15,
+                        color: AppTheme.primaryGreen,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Equipment attached',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.check,
+                        size: 15,
+                        color: AppTheme.primaryGreen,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Fuel tank full',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             // Primary Actions
             if (_job.workLog != null)
               Text(
                 '${s.startMeter}: ${_job.workLog!.startMeterReading.toStringAsFixed(2)} hrs • ${timeFmt.format(_job.workLog!.startedAt.toLocal())}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+            if (isActive) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ActiveJobScreen(
+                        job: _job,
+                        repository: widget.repository,
+                        draftStore: widget.draftStore,
+                      ),
+                    ),
+                  );
+                  await _refresh();
+                },
+                icon: const Icon(LucideIcons.timer),
+                label: const Text('Open Active Job View'),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (_error != null)
               OutlinedButton(onPressed: _refresh, child: Text(s.retry))
             else if (isAssigned &&
