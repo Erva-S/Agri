@@ -27,7 +27,7 @@ form.onsubmit = async event=>{
   try {
     const response=await fetch('/api/call',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({phone,consent,aadhaarLast4:form.querySelector('#last4').value})
+      body:JSON.stringify({phone,consent,whatsappConsent:form.querySelector('#whatsapp').checked,aadhaarLast4:form.querySelector('#last4').value})
     })
     const result=await response.json()
     if(!response.ok) {

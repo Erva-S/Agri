@@ -58,6 +58,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
   ];
   String _selectedDialCode = '91';
   bool _consent = false;
+  bool _whatsappConsent = false;
   bool _requestingCall = false;
   bool _manualLoading = false;
   String? _manualError;
@@ -165,6 +166,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
       final result = await _aiService.requestCall(
         phone: phone,
         consent: true,
+        whatsappConsent: _whatsappConsent,
         aadhaarLast4: last4,
       );
       if (!mounted) return;
@@ -548,6 +550,17 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
               title: const Text(
                 _consentText,
                 style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+            ),
+            CheckboxListTile(
+              value: _whatsappConsent,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: _requestingCall
+                  ? null
+                  : (v) => setState(() => _whatsappConsent = v ?? false),
+              title: const Text(
+                'Send my registration audio and booking number on WhatsApp (optional)',
               ),
             ),
             if (_callError != null) ...[

@@ -185,6 +185,7 @@ class AiCallAuthService {
   Future<AiCallRequestResult> requestCall({
     required String phone,
     required bool consent,
+    bool whatsappConsent = false,
     String aadhaarLast4 = '',
   }) async {
     try {
@@ -195,6 +196,7 @@ class AiCallAuthService {
             body: jsonEncode({
               'phone': phone,
               'consent': consent,
+              'whatsappConsent': whatsappConsent,
               'aadhaarLast4': aadhaarLast4,
             }),
           )

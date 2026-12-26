@@ -1,0 +1,19 @@
+name: dharti-wa
+services:
+  openwa:
+    image: ghcr.io/rmyndharis/openwa:0.42.0
+    ports:
+      - "127.0.0.1:2785:2785"
+    environment:
+      NODE_ENV: development
+      PORT: "2785"
+      DATABASE_TYPE: sqlite
+      DATABASE_SYNCHRONIZE: "true"
+      MEDIA_DOWNLOAD_ENABLED: "true"
+      MEDIA_DOWNLOAD_MAX_BYTES: "5242880"
+      RESOLVE_LID_TO_PHONE: "true"
+    volumes:
+      - session:/app/data
+    shm_size: 512mb
+volumes:
+  session:
