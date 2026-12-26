@@ -59,12 +59,16 @@ class EquipmentCard extends StatelessWidget {
                         color: AppTheme.accentAmber,
                       ),
                       const SizedBox(width: 3),
-                      Text(
-                        '${equipment.rating.toStringAsFixed(1)} (${equipment.reviewCount}+)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textSecondary,
+                      Expanded(
+                        child: Text(
+                          '${equipment.rating.toStringAsFixed(1)} (${equipment.reviewCount}+)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
                       ),
                     ],

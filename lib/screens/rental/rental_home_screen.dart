@@ -3,6 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
 import '../../services/farmer_api_service.dart';
+import '../../services/farmer_speech_service.dart';
+import '../../services/farmer_voice_router.dart';
+import '../../widgets/rental/voice_command_sheet.dart';
 import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/category_chip.dart';
@@ -19,6 +22,7 @@ class RentalHomeScreen extends StatefulWidget {
   final FarmerSession? farmerSession;
   final VoidCallback? onSignOut;
   final FarmerApiService? farmerApiService;
+  final FarmerSpeechService? speechService;
 
   const RentalHomeScreen({
     super.key,
@@ -28,6 +32,7 @@ class RentalHomeScreen extends StatefulWidget {
     this.farmerSession,
     this.onSignOut,
     this.farmerApiService,
+    this.speechService,
   });
 
   @override
@@ -42,6 +47,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   String? _selectedCategory;
   String _searchQuery = '';
   late final FarmerApiService _apiService;
+  late final FarmerSpeechService _speechService;
   List<FarmerBookingModel> _remoteBookings = const [];
   bool _loadingBookings = false;
   String? _bookingsError;
@@ -50,6 +56,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   void initState() {
     super.initState();
     _apiService = widget.farmerApiService ?? FarmerApiService();
+    _speechService = widget.speechService ?? DeviceFarmerSpeechService();
     if (widget.farmerSession?.sessionToken != null) {
       _loadBookings();
     }
@@ -112,12 +119,66 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
     }
   }
 
+  void _openVoiceSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => VoiceCommandSheet(
+        isHindi: widget.isHindi,
+        speechService: _speechService,
+        onNavigate: _handleVoiceNavigation,
+        onBrowseEquipment: () => setState(() {
+          _selectedCategory = null;
+          _searchQuery = '';
+          _searchCtrl.clear();
+          _navIndex = 1;
+        }),
+      ),
+    );
+  }
+
+  void _handleVoiceNavigation(VoiceNavigationResult result) {
+    switch (result.intent) {
+      case VoiceIntentType.openEquipmentDetails:
+        if (result.equipment != null) {
+          _openEquipment(result.equipment!);
+        }
+      case VoiceIntentType.openCategoryList:
+        setState(() {
+          _selectedCategory = result.categoryId;
+          _searchQuery = '';
+          _searchCtrl.clear();
+          _navIndex = 1;
+        });
+      case VoiceIntentType.openMyBookings:
+        setState(() => _navIndex = 2);
+        _loadBookings();
+      case VoiceIntentType.needsClarification:
+      case VoiceIntentType.unsupported:
+      case VoiceIntentType.noMatch:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = widget.isHindi;
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(bottom: false, child: _buildTabBody(h)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openVoiceSheet,
+        backgroundColor: AppTheme.primaryGreen,
+        foregroundColor: Colors.white,
+        icon: const Icon(LucideIcons.mic),
+        label: Text(
+          h ? 'बोलें' : 'Voice',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
       bottomNavigationBar: RentalBottomNav(
         currentIndex: _navIndex,
         isHindi: h,

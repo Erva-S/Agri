@@ -58,27 +58,27 @@ class BiometricAuthResult {
 
   String message({required bool isHindi}) => switch (status) {
     BiometricStatus.success =>
-      isHindi ? 'बायोमेट्रिक सत्यापन सफल' : 'Biometric verification succeeded.',
+      isHindi ? 'फिंगरप्रिंट सत्यापन सफल' : 'Fingerprint verification succeeded.',
     BiometricStatus.unavailable =>
       isHindi
-          ? 'इस फ़ोन पर फिंगरप्रिंट या फेस अनलॉक उपलब्ध नहीं है।'
-          : 'Fingerprint or face authentication is not available on this device.',
+          ? 'इस फ़ोन पर फिंगरप्रिंट अनलॉक उपलब्ध नहीं है।'
+          : 'Fingerprint authentication is not available on this device.',
     BiometricStatus.notEnrolled =>
       isHindi
-          ? 'फ़ोन सेटिंग्स में पहले फिंगरप्रिंट या फेस अनलॉक सेट करें।'
-          : 'No fingerprint or face is enrolled. Set one up in phone Settings first.',
+          ? 'फ़ोन सेटिंग्स में पहले फिंगरप्रिंट सेट करें।'
+          : 'No fingerprint is enrolled. Set up a fingerprint in phone Settings first.',
     BiometricStatus.cancelled =>
       isHindi
-          ? 'बायोमेट्रिक सत्यापन रद्द कर दिया गया।'
-          : 'Biometric authentication was cancelled.',
+          ? 'फिंगरप्रिंट सत्यापन रद्द कर दिया गया।'
+          : 'Fingerprint authentication was cancelled.',
     BiometricStatus.lockedOut =>
       isHindi
           ? 'बहुत अधिक प्रयास। कुछ देर बाद फिर प्रयास करें।'
-          : 'Too many failed attempts. Biometrics are temporarily locked out.',
+          : 'Too many failed attempts. Fingerprint is temporarily locked out.',
     BiometricStatus.permanentlyLockedOut =>
       isHindi
-          ? 'बायोमेट्रिक्स लॉक हो गया है। फ़ोन सेटिंग्स में अनलॉक करें या रिकवरी का उपयोग करें।'
-          : 'Biometrics are locked out. Unlock in phone Settings or use recovery setup.',
+          ? 'फिंगरप्रिंट लॉक हो गया है। फ़ोन सेटिंग्स में अनलॉक करें या रिकवरी का उपयोग करें।'
+          : 'Fingerprint is locked out. Unlock in phone Settings or use recovery setup.',
     BiometricStatus.noCredential =>
       isHindi
           ? 'इस फ़ोन पर कोई खाता एनरोल नहीं है। पहले एक बार सेटअप पूरा करें।'
@@ -86,8 +86,8 @@ class BiometricAuthResult {
     BiometricStatus.failed =>
       detail ??
           (isHindi
-              ? 'बायोमेट्रिक सत्यापन विफल रहा। पुनः प्रयास करें।'
-              : 'Biometric authentication failed. Please try again.'),
+              ? 'फिंगरप्रिंट सत्यापन विफल रहा। पुनः प्रयास करें।'
+              : 'Fingerprint authentication failed. Please try again.'),
   };
 }
 
@@ -135,9 +135,12 @@ class LocalAuthBiometricPlatform implements BiometricPlatform {
       final supported = await _auth.canCheckBiometrics;
       if (!supported) return BiometricStatus.unavailable;
       final enrolled = await _auth.getAvailableBiometrics();
-      if (enrolled.isEmpty) return BiometricStatus.notEnrolled;
+      final hasFingerprint =
+          enrolled.contains(BiometricType.fingerprint) ||
+          enrolled.contains(BiometricType.strong);
+      if (!hasFingerprint) return BiometricStatus.notEnrolled;
 
-      // Require strong/native biometrics only — never fall back to device PIN/password.
+      // Require fingerprint only — never fall back to device PIN/password or face-only unlock.
       final ok = await _auth.authenticate(
         localizedReason: reason,
         biometricOnly: true,
@@ -252,8 +255,8 @@ class BiometricAuthService {
   }) async {
     final status = await _platform.promptBiometric(
       reason: isHindi
-          ? 'इस डिवाइस पर फिंगरप्रिंट या फेस लॉगिन सक्षम करें'
-          : 'Confirm your fingerprint or face to enable biometric sign-in',
+          ? 'इस डिवाइस पर फिंगरप्रिंट लॉगिन सक्षम करें'
+          : 'Confirm your fingerprint to enable fingerprint sign-in',
       isHindi: isHindi,
     );
     if (status != BiometricStatus.success) {
@@ -281,8 +284,8 @@ class BiometricAuthService {
     }
     final status = await _platform.promptBiometric(
       reason: isHindi
-          ? 'धरती रेंटल में साइन इन करने के लिए सत्यापन करें'
-          : 'Verify your fingerprint or face to sign in to Dharti Rental',
+          ? 'धरती रेंटल में साइन इन करने के लिए फिंगरप्रिंट सत्यापित करें'
+          : 'Verify your fingerprint to sign in to Dharti Rental',
       isHindi: isHindi,
     );
     if (status != BiometricStatus.success) {

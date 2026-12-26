@@ -227,8 +227,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                   const SizedBox(height: 6),
                   Text(
                     h
-                        ? 'फिंगरप्रिंट या चेहरे से सुरक्षित रूप से साइन इन करें'
-                        : 'Sign in securely with fingerprint or face',
+                        ? 'फिंगरप्रिंट से सुरक्षित रूप से साइन इन करें'
+                        : 'Sign in securely with your fingerprint',
                     style: const TextStyle(
                       fontSize: 13.5,
                       color: AppTheme.textSecondary,
@@ -287,8 +287,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
           Text(
             _hasEnrollment
                 ? (h
-                      ? 'जारी रखने के लिए अपना फिंगरप्रिंट या चेहरा सत्यापित करें। पिन या पासवर्ड का उपयोग नहीं होता।'
-                      : 'Verify your fingerprint or face to continue. Device PIN or password fallback is disabled.')
+                      ? 'जारी रखने के लिए अपना फिंगरप्रिंट सत्यापित करें। पिन या पासवर्ड का उपयोग नहीं होता।'
+                      : 'Verify your fingerprint to continue. Device PIN or password fallback is disabled.')
                 : (h
                       ? 'पहली बार सेटअप या नए फ़ोन के लिए सत्यापित वेब/स्टाफ़ एनरोलमेंट टोकन का उपयोग करें।'
                       : 'For first-time setup or a new phone, enroll using a verified web or staff-issued session token.'),
@@ -333,8 +333,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                 : const Icon(LucideIcons.fingerprintPattern),
             label: Text(
               h
-                  ? 'फिंगरप्रिंट / फेस से साइन इन करें'
-                  : 'Sign in with Fingerprint / Face',
+                  ? 'फिंगरप्रिंट से साइन इन करें'
+                  : 'Sign in with Fingerprint',
             ),
           ),
           const SizedBox(height: 10),
@@ -372,8 +372,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
           const SizedBox(height: 6),
           Text(
             h
-                ? 'नए या खोए हुए फ़ोन को जोड़ने के लिए पहले वेब या धरती स्टाफ़ से अपना सत्यापित सेशन टोकन प्राप्त करें। फिर उसे फिंगरप्रिंट/चेहरे से लॉक करें।'
-                : 'Link an existing verified farmer account using a verified session token issued via web sign-in or staff-assisted recovery, then bind it to your fingerprint or face.',
+                ? 'नए या खोए हुए फ़ोन को जोड़ने के लिए पहले वेब या धरती स्टाफ़ से अपना सत्यापित सेशन टोकन प्राप्त करें। फिर उसे फिंगरप्रिंट से लॉक करें।'
+                : 'Link an existing verified farmer account using a verified session token issued via web sign-in or staff-assisted recovery, then bind it to your fingerprint.',
             style: const TextStyle(
               fontSize: 12.5,
               color: AppTheme.textSecondary,
@@ -435,8 +435,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                 : const Icon(LucideIcons.fingerprintPattern),
             label: Text(
               h
-                  ? 'सत्यापित करें और बायोमेट्रिक जोड़ें'
-                  : 'Verify & Enable Biometrics',
+                  ? 'सत्यापित करें और फिंगरप्रिंट जोड़ें'
+                  : 'Verify & Enable Fingerprint',
             ),
           ),
           const SizedBox(height: 8),

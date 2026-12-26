@@ -150,7 +150,7 @@ void main() {
       expect(find.text('Manual Sign In'), findsNothing);
 
       // Unenrolled device cannot sign in with biometrics.
-      await tester.tap(find.text('Sign in with Fingerprint / Face'));
+      await tester.tap(find.text('Sign in with Fingerprint'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('No verified account is enrolled'),
@@ -161,7 +161,7 @@ void main() {
       await tester.tap(find.text('One-time setup / Recover device'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'ver_tok_123');
-      await tester.tap(find.text('Verify & Enable Biometrics'));
+      await tester.tap(find.text('Verify & Enable Fingerprint'));
       await tester.pumpAndSettle();
 
       expect(find.text('Dharti Rental'), findsOneWidget);
@@ -180,14 +180,14 @@ void main() {
 
       // Cancelled prompt does NOT open protected screens.
       platform.nextStatus = BiometricStatus.cancelled;
-      await tester.tap(find.text('Sign in with Fingerprint / Face'));
+      await tester.tap(find.text('Sign in with Fingerprint'));
       await tester.pumpAndSettle();
       expect(find.textContaining('cancelled'), findsOneWidget);
       expect(find.text('Farmer Sign In'), findsOneWidget);
 
       // Successful biometric prompt opens Farmer home when backend validates.
       platform.nextStatus = BiometricStatus.success;
-      await tester.tap(find.text('Sign in with Fingerprint / Face'));
+      await tester.tap(find.text('Sign in with Fingerprint'));
       await tester.pumpAndSettle();
       expect(find.text('Dharti Rental'), findsOneWidget);
 
@@ -201,7 +201,7 @@ void main() {
       tokenRevoked = true;
       await tester.tap(find.text('Farmer'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in with Fingerprint / Face'));
+      await tester.tap(find.text('Sign in with Fingerprint'));
       await tester.pumpAndSettle();
       expect(find.textContaining('expired or was revoked'), findsOneWidget);
       expect(find.text('No account enrolled on this phone'), findsOneWidget);
@@ -229,6 +229,7 @@ void main() {
       expect(find.text('Call Me'), findsNothing);
       expect(find.text('AI Call Sign In'), findsNothing);
       expect(find.text('Sign in with Fingerprint / Face'), findsNothing);
+      expect(find.text('Sign in with Fingerprint'), findsNothing);
       expect(find.text('Sign In'), findsOneWidget);
 
       // Wrong password rejected.
