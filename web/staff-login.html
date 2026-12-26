@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff Login · Dharti Rental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="portal.css">
+<script defer src="ui.js"></script>
+</head>
+<body>
+<div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span><span class="blob blob-beige"></span></div>
+<header id="header"></header>
+<main class="login panel">
+  <a href="signin.html?method=manual" class="back">← Farmer Sign In</a>
+  <h2>Staff Login</h2>
+  <div class="role-tabs" role="tablist" aria-label="Staff role">
+    <button type="button" class="role-tab active" data-role="admin">Admin</button>
+    <button type="button" class="role-tab" data-role="operator">Operator</button>
+    <button type="button" class="role-tab" data-role="mechanic">Mechanic</button>
+  </div>
+  <form id="staffForm">
+    <label for="staffId">Admin ID</label>
+    <input id="staffId" name="id" required autocomplete="username" placeholder="Enter your ID">
+    <label for="staffPassword">Password</label>
+    <div class="pw-row">
+      <input id="staffPassword" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">
+      <button type="button" class="pw-toggle" id="togglePw">Show</button>
+    </div>
+    <button class="primary" type="submit">Sign In</button>
+  </form>
+  <p role="status"></p>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('header').innerHTML = '<div class="wrap bar">' + brand + '</div>'
+  let role = 'admin'
+  const tabs = document.querySelectorAll('.role-tab')
+  const idLabel = document.querySelector('label[for="staffId"]')
+  const form = document.getElementById('staffForm')
+  const status = document.querySelector('[role=status]')
+  const btn = form.querySelector('button[type="submit"]')
+  const pwInput = document.getElementById('staffPassword')
+  const togglePw = document.getElementById('togglePw')
+  togglePw.onclick = () => {
+    const show = pwInput.type === 'password'
+    pwInput.type = show ? 'text' : 'password'
+    togglePw.textContent = show ? 'Hide' : 'Show'
+  }
+
+  const labels = { admin: 'Admin ID', operator: 'Operator ID', mechanic: 'Mechanic ID' }
+  tabs.forEach(tab => {
+    tab.onclick = () => {
+      role = tab.dataset.role
+      tabs.forEach(t => t.classList.toggle('active', t === tab))
+      idLabel.textContent = labels[role]
+      status.textContent = ''
+      status.className = ''
+    }
+  })
+
+  form.onsubmit = async event => {
+    event.preventDefault()
+    status.textContent = ''
+    status.className = ''
+    btn.disabled = true
+    btn.textContent = 'Signing in…'
+    try {
+      const r = await fetch('/api/staff/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role, id: form.elements.id.value, password: form.elements.password.value })
+      })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        status.className = 'error'
+        status.textContent = data.error || 'Login failed. Check your ID and password.'
+        return
+      }
+      location.replace(data.redirect || '/')
+    } catch {
+      status.className = 'error'
+      status.textContent = 'Unable to connect to the server.'
+    } finally {
+      btn.disabled = false
+      btn.textContent = 'Sign In'
+    }
+  }
+})
+</script>
+</body>
+</html>

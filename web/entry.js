@@ -16,7 +16,7 @@ document.querySelector('#entry').innerHTML=`
 <div class="chooser"><h2>${tr('How would you like to sign in?|आप कैसे साइन इन करेंगे?|તમે કેવી રીતે સાઇન ઇન કરશો?|तुम्ही कसे साइन इन कराल?')}</h2>
 <div class="choices">
 ${choice('voice','call','Sign In Through AI Call|एआई कॉल से साइन इन|AI કૉલથી સાઇન ઇન|AI कॉलने साइन इन','Speak in your preferred language|अपनी भाषा में बात करें|તમારી ભાષામાં વાત કરો|तुमच्या भाषेत बोला')}
-${choice('manual','user','Sign In Manually|खुद साइन इन करें|જાતે સાઇન ઇન કરો|स्वतः साइन इन करा','Verify by call, then type your details|कॉल से पुष्टि करके जानकारी भरें|કૉલથી ખાતરી કરી વિગતો ભરો|कॉलवर पडताळणी करून माहिती भरा')}
+${choice('manual','user','Sign In Manually|खुद साइन इन करें|જાતે સાઇન ઇન કરો|स्वतः साइन इन करा','Enter your details without a call|बिना कॉल के अपनी जानकारी भरें|કૉલ વગર તમારી વિગતો ભરો|कॉलशिवाय तुमची माहिती भरा')}
 </div>
 <a class="preview" href="farmer-dashboard.html?demo=1">${icon('eye')}${tr('Preview farmer dashboard|डैशबोर्ड देखें|ડેશબોર્ડ જુઓ|डॅशबोर्ड पहा')} ${icon('arrow')}</a></div>`
 fetch('/api/auth/me').then(r=>{

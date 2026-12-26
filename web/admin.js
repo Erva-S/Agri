@@ -1,12 +1,9 @@
 const table=document.querySelector('table')
 const message=document.querySelector('[role=status]')
+const form=document.querySelector('form')
 let timer
-document.querySelector('form').onsubmit=async event=>{
-  event.preventDefault()
+async function startWithHeaders(headers){
   clearInterval(timer)
-  const input=document.querySelector('input')
-  const headers={Authorization:'Bearer '+input.value}
-  input.value=''
   async function refresh(){
     try{
       const response=await fetch('/api/admin/farmers',{headers})
@@ -48,3 +45,16 @@ document.querySelector('form').onsubmit=async event=>{
   }
   if(await refresh()) timer=setInterval(refresh,20000)
 }
+form.onsubmit=async event=>{
+  event.preventDefault()
+  const input=document.querySelector('input')
+  const headers={Authorization:'Bearer '+input.value}
+  input.value=''
+  await startWithHeaders(headers)
+}
+fetch('/api/staff/me').then(r=>r.ok?r.json():null).then(s=>{
+  if(s?.role==='admin'){
+    form.hidden=true
+    startWithHeaders({})
+  }
+}).catch(()=>{})

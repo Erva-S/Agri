@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operator Portal · Dharti Rental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="portal.css">
+<script defer src="ui.js"></script>
+<style>
+.op-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));margin-top:16px}
+.machine-card,.req-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow)}
+.machine-card h3,.req-card h3{margin:0 0 6px;font-size:17px}
+.machine-meta{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+.fleet-num{font-size:24px;font-weight:700;color:var(--ink);margin:4px 0}
+.status-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--sage);color:var(--green);margin-bottom:8px}
+.status-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.status-pill.in_use,.status-pill.unavailable{background:#f7ece8;color:#9f3a29}
+.status-pill.maintenance{background:#fdf4df;color:#8a6116}
+.op-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.op-row select,.op-row input{flex:1;min-width:140px;padding:9px 12px}
+.op-row button{padding:9px 16px;width:auto}
+.btn-secondary{background:var(--sage);color:var(--ink);border:1px solid var(--line)}
+.table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:20px;margin-top:14px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
+th{background:var(--sage);font-weight:600}
+tr:last-child td{border-bottom:0}
+</style>
+</head>
+<body>
+<div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
+<header id="header"></header>
+<main class="wrap">
+  <section class="panel">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <h2 style="margin:0">Operator Portal · Fleet &amp; Farmer Requests</h2>
+        <p id="welcome" style="margin:4px 0 0;color:var(--muted)">Checking session…</p>
+      </div>
+      <button id="logout" class="primary" style="width:auto;padding:10px 20px">Sign Out</button>
+    </div>
+    <p id="status" role="status" style="margin:12px 0 0"></p>
+  </section>
+
+  <section class="panel" style="margin-top:20px">
+    <h2 style="margin:0">Automatic Fleet Availability</h2>
+    <p style="margin:4px 0 0;color:var(--muted)">Live availability calculated automatically from Dharti's fleet (8 tractors, 5 seed drills, 2 combine harvesters, 2 straw reapers, small tools store, 10 operators) and Supabase bookings.</p>
+    <div id="fleet" class="op-grid"></div>
+  </section>
+
+  <section class="panel" style="margin-top:20px">
+    <h2 style="margin:0">Pending Farmer Requests (Approve / Reject)</h2>
+    <p style="margin:4px 0 0;color:var(--muted)">Review farmer equipment requests and approve or reject them.</p>
+    <div id="pending" class="op-grid"></div>
+  </section>
+
+  <section class="panel" style="margin-top:20px">
+    <h2 style="margin:0">All Bookings (Supabase)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Machine</th><th>Farmer</th><th>Slot</th><th>Estimate</th><th>Status</th></tr></thead>
+        <tbody id="bookings"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  document.getElementById('header').innerHTML = '<div class="wrap bar">' + brand + '</div>'
+  const statusEl = document.getElementById('status')
+  try {
+    const r = await fetch('/api/staff/me')
+    if (!r.ok) return location.replace('/staff-login.html')
+    const me = await r.json()
+    if (me.role !== 'operator' && me.role !== 'admin') return location.replace('/staff-login.html')
+    document.getElementById('welcome').textContent = 'Signed in as ' + me.role + ' (' + me.id + ')'
+  } catch {
+    return location.replace('/staff-login.html')
+  }
+
+  document.getElementById('logout').onclick = async () => {
+    await fetch('/api/staff/logout', { method: 'POST' })
+    location.replace('/staff-login.html')
+  }
+
+  async function loadOverview() {
+    try {
+      const r = await fetch('/api/operator/overview', { cache: 'no-store' })
+      if (!r.ok) throw Error()
+      const { bookings, operators, fleet } = await r.json()
+
+      const fleetGrid = document.getElementById('fleet')
+      fleetGrid.replaceChildren()
+      for (const f of fleet) {
+        const card = document.createElement('article')
+        card.className = 'machine-card'
+        const title = document.createElement('h3')
+        title.textContent = f.label
+        const num = document.createElement('div')
+        num.className = 'fleet-num'
+        num.textContent = f.total === null ? 'In Stock' : `${f.available} / ${f.total} available`
+        const meta = document.createElement('p')
+        meta.className = 'machine-meta'
+        meta.textContent = f.total === null
+          ? 'Store of small tools ready for dispatch'
+          : `${f.inUse} booked · ${f.maintenance} in maintenance`
+        card.append(title, num, meta)
+        fleetGrid.append(card)
+      }
+
+      const pendingGrid = document.getElementById('pending')
+      pendingGrid.replaceChildren()
+      const pendingList = bookings.filter(b => b.status === 'pending')
+      if (!pendingList.length) {
+        const p = document.createElement('p')
+        p.className = 'machine-meta'
+        p.textContent = 'No pending farmer requests right now.'
+        pendingGrid.append(p)
+      }
+      for (const b of pendingList) {
+        const req = b.booking_requests?.[0] || b.booking_requests || {}
+        const d = req.details || {}
+        const card = document.createElement('article')
+        card.className = 'req-card'
+
+        const badge = document.createElement('span')
+        badge.className = 'status-pill'
+        badge.textContent = b.booking_code + ' · ' + b.status
+        const h3 = document.createElement('h3')
+        h3.textContent = b.machines?.name || 'Equipment Request'
+        const farmerP = document.createElement('p')
+        farmerP.className = 'machine-meta'
+        farmerP.textContent = [b.farmers?.full_name, b.farmers?.phone, b.farmers?.village].filter(Boolean).join(' · ')
+        const slotP = document.createElement('p')
+        slotP.className = 'machine-meta'
+        slotP.textContent = new Date(b.requested_slot_start).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) +
+          ' · ' + [d.area && d.unit ? d.area + ' ' + d.unit : '', d.crop, b.payment_method].filter(Boolean).join(' · ') +
+          ' · ₹' + (b.estimate || 0)
+
+        card.append(badge, h3, farmerP, slotP)
+        if (req.transcript) {
+          const trP = document.createElement('p')
+          trP.className = 'machine-meta'
+          trP.textContent = 'Note: ' + req.transcript
+          card.append(trP)
+        }
+
+        const row1 = document.createElement('div')
+        row1.className = 'op-row'
+        const sel = document.createElement('select')
+        sel.ariaLabel = 'Assign operator'
+        for (const op of operators) sel.add(new Option(op.full_name, op.id))
+        if (b.reserved_operator) sel.value = b.reserved_operator
+
+        const approveBtn = document.createElement('button')
+        approveBtn.className = 'primary'
+        approveBtn.textContent = 'Approve'
+
+        const row2 = document.createElement('div')
+        row2.className = 'op-row'
+        const reasonInput = document.createElement('input')
+        reasonInput.placeholder = 'Rejection reason'
+        reasonInput.maxLength = 300
+        const rejectBtn = document.createElement('button')
+        rejectBtn.className = 'btn-secondary'
+        rejectBtn.textContent = 'Reject'
+
+        async function decide(action, body) {
+          approveBtn.disabled = rejectBtn.disabled = true
+          statusEl.textContent = ''
+          try {
+            const res = await fetch('/api/operator/bookings/' + b.id + '/' + action, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            })
+            const payload = await res.json().catch(() => ({}))
+            if (!res.ok) throw Error(payload.error || 'Failed to update booking.')
+            statusEl.textContent = b.booking_code + ' ' + (action === 'approve' ? 'approved' : 'rejected') + '.'
+            await loadOverview()
+          } catch (err) {
+            statusEl.textContent = err.message || 'Could not update booking.'
+            approveBtn.disabled = rejectBtn.disabled = false
+          }
+        }
+
+        approveBtn.onclick = () => decide('approve', { operator: sel.value })
+        rejectBtn.onclick = () => reasonInput.value.trim() ? decide('reject', { reason: reasonInput.value.trim() }) : reasonInput.focus()
+
+        row1.append(sel, approveBtn)
+        row2.append(reasonInput, rejectBtn)
+        card.append(row1, row2)
+        pendingGrid.append(card)
+      }
+
+      const tbody = document.getElementById('bookings')
+      tbody.replaceChildren()
+      if (!bookings.length) {
+        const tr = tbody.insertRow()
+        const td = tr.insertCell()
+        td.colSpan = 6
+        td.textContent = 'No bookings yet.'
+      }
+      for (const b of bookings) {
+        const tr = tbody.insertRow()
+        tr.insertCell().textContent = b.booking_code
+        tr.insertCell().textContent = b.machines?.name || '—'
+        tr.insertCell().textContent = [b.farmers?.full_name, b.farmers?.village].filter(Boolean).join(' · ') || '—'
+        tr.insertCell().textContent = new Date(b.requested_slot_start).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+        tr.insertCell().textContent = '₹' + (b.estimate || 0)
+        tr.insertCell().textContent = b.status
+      }
+    } catch {
+      statusEl.textContent = 'Unable to load equipment availability from Supabase.'
+    }
+  }
+  await loadOverview()
+  setInterval(loadOverview, 20000)
+})
+</script>
+</body>
+</html>

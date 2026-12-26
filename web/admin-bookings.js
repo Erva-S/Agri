@@ -6,6 +6,32 @@ async function adminBookings(headers,force=false){
   const response=await fetch('/api/admin/bookings',{headers,cache:'no-store'})
   if(!response.ok)throw Error()
   const {orders,operators}=await response.json()
+  const finBox=document.querySelector('#finance'),finCards=document.querySelector('#finance-cards')
+  if(finBox&&finCards){
+   let approvedRev=0,pendingRev=0,approvedCount=0,pendingCount=0
+   const methods={}
+   for(const b of orders){
+    const amt=Number(b.estimate)||0
+    if(b.status==='approved'||b.status==='completed'){
+     approvedRev+=amt;approvedCount++
+     const pm=b.payment_method||'Other'
+     methods[pm]=(methods[pm]||0)+amt
+    }else if(b.status==='pending'){pendingRev+=amt;pendingCount++}
+   }
+   finCards.replaceChildren()
+   const addStat=(label,val)=>{
+    const c=document.createElement('div');c.className='stat-card'
+    const s=document.createElement('small');s.textContent=label
+    const st=document.createElement('strong');st.textContent=val
+    c.append(s,st);finCards.append(c)
+   }
+   addStat('Approved Revenue','₹'+approvedRev.toLocaleString('en-IN'))
+   addStat('Pending Pipeline','₹'+pendingRev.toLocaleString('en-IN'))
+   addStat('Bookings (Approved / Pending)',approvedCount+' / '+pendingCount)
+   const pmText=Object.entries(methods).map(([k,v])=>k+': ₹'+v.toLocaleString('en-IN')).join(' · ')||'No approved payments yet'
+   addStat('Payment Breakdown',pmText)
+   finBox.hidden=false
+  }
   queue.replaceChildren()
   if(!orders.length)queue.textContent='No requests yet.'
   for(const b of orders){

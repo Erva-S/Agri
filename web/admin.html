@@ -1,22 +1,75 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Registrations | Dharti Rental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{margin:4vw;font:16px system-ui;background:#f6faf7;color:#18352a}
-div{overflow:auto}table{background:white;border-collapse:collapse;width:100%}
-td,th{padding:12px;text-align:left;border-bottom:1px solid #dae7df}
-button,input{font:inherit;padding:9px;border:1px solid #abc;border-radius:6px}
-button{background:#17634b;color:white;cursor:pointer}th{white-space:nowrap}
+:root{--bg:#FDFCF8;--sage:#EEF3EC;--pastel:#DCE8DA;--muted-sage:#B9CDB8;--green:#6F9075;--green-hover:#5E7D64;--ink:#292E29;--muted:#85877F;--line:rgba(185,205,184,.5);--shadow:0 6px 24px -4px rgba(41,46,41,.045)}
+*{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip}
+body{margin:0;padding:28px clamp(14px,4vw,48px) 56px;font:400 15px/1.55 'Outfit',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.softly-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;background:radial-gradient(ellipse 80% 50% at 15% 0%,rgba(238,243,236,.85),transparent 70%),radial-gradient(ellipse 70% 50% at 88% 12%,rgba(220,232,218,.65),transparent 68%)}
+.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.65;pointer-events:none;animation:floatBlob 8s ease-in-out infinite alternate}
+.blob-sage{width:460px;height:460px;background:var(--sage);top:-120px;left:-100px}
+.blob-pastel{width:420px;height:420px;background:var(--pastel);top:20%;right:-100px;animation-delay:-3s}
+main{position:relative;z-index:1;max-width:1140px;margin:0 auto}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;margin-bottom:28px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow)}
+.brand{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:600;letter-spacing:-.035em;color:var(--ink);text-decoration:none}
+.brand span{color:var(--green);font-weight:500}
+.pill-tag{padding:6px 14px;border-radius:999px;background:var(--sage);border:1px solid var(--line);color:var(--green);font-size:13px;font-weight:500}
+h1{font-size:clamp(30px,3.6vw,44px);letter-spacing:-.035em;font-weight:600;margin:0 0 18px;color:var(--ink)}
+h2{font-size:24px;letter-spacing:-.025em;font-weight:600;margin:36px 0 14px;color:var(--ink)}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+input,select{font:inherit;padding:12px 15px;border:1px solid var(--muted-sage);border-radius:16px;background:#fff;color:var(--ink);min-width:0;transition:border-color .2s ease,box-shadow .2s ease}
+input:focus,select:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(111,144,117,.16)}
+form input{flex:1 1 240px;max-width:340px}
+button{font:inherit;font-weight:500;padding:12px 22px;border:0;border-radius:999px;background:var(--green);color:#fff;cursor:pointer;box-shadow:var(--shadow);transition:transform .2s ease,background-color .2s ease}
+button:hover{background:var(--green-hover);transform:translateY(-1px)}
+button:active{transform:scale(.985)}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+[role=status]{color:var(--muted);min-height:1.4em;margin:10px 0 18px}
+.table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%}
+td,th{padding:14px 18px;text-align:left;border-bottom:1px solid var(--line)}
+th{white-space:nowrap;font-weight:600;background:var(--sage);color:var(--ink);font-size:13.5px}
+tr:last-child td{border-bottom:0}
+#queue{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.finance-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));margin-bottom:24px}
+.stat-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 20px;box-shadow:var(--shadow)}
+.stat-card small{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+.stat-card strong{font-size:24px;letter-spacing:-.02em;color:var(--ink)}
+#queue article{background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px;overflow-wrap:anywhere;box-shadow:var(--shadow);transition:transform .22s ease,border-color .22s ease}
+#queue article:hover{transform:translateY(-2px);border-color:var(--muted-sage)}
+#queue strong{display:block;margin-bottom:6px;letter-spacing:-.02em;color:var(--ink)}
+#queue p{margin:6px 0;color:var(--muted)}
+#queue select,#queue button,#queue input{margin:8px 6px 0 0;padding:10px 14px;max-width:100%}
+#queue button:last-child{background:var(--sage);color:var(--ink);border:1px solid var(--line);font-weight:500}
+#queue button:last-child:hover{background:var(--pastel);border-color:var(--muted-sage)}
+[hidden]{display:none!important}
+@keyframes floatBlob{from{transform:translate3d(0,0,0)}to{transform:translate3d(16px,-14px,0)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
 </style>
+</head>
+<body>
+<div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
+<main>
+<header class="topbar">
+  <a class="brand" href="/"><svg width="36" height="36" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="14" fill="#EEF3EC" stroke="#B9CDB8" stroke-width="1.5"/><path fill="#6F9075" d="M22 25Q20 8 36 8q0 16-14 17M20 24Q7 24 8 12q13 0 12 12"/><path d="M6 27q17-4 27 10M8 33q9-3 15 5M26 27l11-3M32 31l5-1" fill="none" stroke="#6F9075" stroke-width="2.2" stroke-linecap="round"/></svg>Dharti<span>Rental</span></a>
+  <span class="pill-tag">Admin Portal</span>
+</header>
 <h1>Farmer registrations</h1>
 <form><input type="password" autocomplete="off" aria-label="Local admin token" placeholder="Local admin token" required>
 <button>View registrations</button></form>
 <p role="status"></p>
-<div><table hidden><thead><tr><th>Name</th><th>Phone</th><th>Language</th><th>Village</th><th>Registered</th><th>Status</th><th>WhatsApp</th><th>Consent</th></tr></thead><tbody></tbody></table></div>
+<div class="table-wrap"><table hidden><thead><tr><th>Name</th><th>Phone</th><th>Language</th><th>Village</th><th>Registered</th><th>Status</th><th>WhatsApp</th><th>Consent</th></tr></thead><tbody></tbody></table></div>
+<section id="finance" hidden><h2>Finance &amp; Operations</h2><div id="finance-cards" class="finance-grid"></div></section>
 <section id="orders" hidden><h2>Equipment requests</h2><p id="feedback" role="status"></p><div id="queue"></div></section>
-<style>#queue{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr))}#queue article{background:white;border:1px solid #c9dece;border-radius:16px;padding:18px;overflow-wrap:anywhere}#queue select,#queue button,#queue input{margin:5px;padding:10px;max-width:95%}#queue button:last-child{background:#8d3620}</style>
+</main>
 <script src="admin-bookings.js"></script>
 <script src="admin.js"></script>
+</body>
 </html>

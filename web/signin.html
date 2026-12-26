@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign In · Dharti Rental</title><link rel="stylesheet" href="portal.css"><script defer src="ui.js"></script><script defer src="entry.js"></script><script defer src="script.js"></script></head>
-<body><header id="header"></header>
+<title>Sign In · Dharti Rental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="portal.css"><script defer src="ui.js"></script><script defer src="entry.js"></script><script defer src="script.js"></script></head>
+<body>
+<div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span><span class="blob blob-beige"></span></div>
+<header id="header"></header>
 <main class="login panel">
 <a href="/" class="back">← Dharti Rental</a>
 <h2 id="title"></h2>
@@ -16,8 +21,13 @@
 <div id="pair" hidden><strong id="digits"></strong><p id="directions"></p><a href="">Start again</a></div>
 <form id="manual" hidden>
 <label>Full name<input name="name" required minlength="2" maxlength="90" autocomplete="name"></label>
-<label>Village and landmark<input name="village" required maxlength="120"></label>
+<label>Address (village and landmark)<input name="village" required maxlength="120" autocomplete="street-address"></label>
+<label for="manualPhone">Phone number</label>
+<div class="row"><select name="country" aria-label="Country calling code"><option value="91">IN +91</option></select>
+<input id="manualPhone" name="phone" type="tel" autocomplete="tel-national" required maxlength="22" placeholder="98765 43210"></div>
 <label>Preferred language<select name="language"></select></label>
 <label class="agree"><input type="checkbox" name="consent">Send me booking instructions on WhatsApp</label>
 <button class="primary">Create my account</button></form>
-<p role="status"></p></main></body></html>
+<p role="status"></p>
+<p class="staff-link"><a href="staff-login.html">Admin, Operator &amp; Mechanic Login →</a></p>
+</main></body></html>

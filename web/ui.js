@@ -25,7 +25,7 @@ clock:'M22 12a10 10 0 11-20 0 10 10 0 0120 0M12 6v6l4 2',
 eye:'M1 12Q12-4 23 12 12 28 1 12M15 12a3 3 0 11-6 0 3 3 0 016 0'
 }
 const icon=(name)=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
-const brand='<a class="brand" href="/"><svg width="42" height="42" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="14" fill="#064f37"/><path fill="#c2fa6c" d="M22 25Q20 8 36 8q0 16-14 17M20 24Q7 24 8 12q13 0 12 12"/><path d="M6 27q17-4 27 10M8 33q9-3 15 5M26 27l11-3M32 31l5-1" fill="none" stroke="white" stroke-width="2.6"/></svg>Dharti<span>Rental</span></a>'
+const brand='<a class="brand" href="/"><svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="14" fill="#EEF3EC" stroke="#B9CDB8" stroke-width="1.5"/><path fill="#6F9075" d="M22 25Q20 8 36 8q0 16-14 17M20 24Q7 24 8 12q13 0 12 12"/><path d="M6 27q17-4 27 10M8 33q9-3 15 5M26 27l11-3M32 31l5-1" fill="none" stroke="#6F9075" stroke-width="2.2" stroke-linecap="round"/></svg>Dharti<span>Rental</span></a>'
 const locales=['en-IN','hi-IN','gu-IN','mr-IN']
 const langs=['English','हिन्दी','ગુજરાતી','मराठी']
 const langOptions=()=>langs.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')
