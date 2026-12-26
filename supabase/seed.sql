@@ -4,19 +4,23 @@
 -- Create two Auth users in Supabase Studio (or via Admin API) BEFORE running this seed:
 --   1. operator1@dhartiagri.local (Primary test operator)
 --   2. operator2@dhartiagri.local (Second operator, used to verify RLS denial)
--- Replace the placeholder UUIDs below with the real auth.users IDs, OR leave as-is
--- if running the lookup DO block below after creating those emails.
+-- Look up the Auth IDs by email. Use Indian local time for the schedule.
 
 do $$
 declare
   v_op1 uuid;
   v_op2 uuid;
 begin
+  perform set_config('TimeZone', 'Asia/Kolkata', true);
   select id into v_op1 from auth.users where email = 'operator1@dhartiagri.local' limit 1;
   select id into v_op2 from auth.users where email = 'operator2@dhartiagri.local' limit 1;
 
   if v_op1 is null then
     raise exception 'Create auth user operator1@dhartiagri.local before running seed.sql';
+  end if;
+
+  if v_op2 is null then
+    raise exception 'Create auth user operator2@dhartiagri.local before running seed.sql';
   end if;
 
   -- Profiles

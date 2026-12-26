@@ -21,11 +21,15 @@ This document defines the minimum database and API contract between the **Operat
 
 For each job assigned to `auth.uid()`, the Operator App reads:
 
-- `jobs`: `id`, `job_code`, `booking_id`, `operator_id`, `scheduled_start`, `scheduled_end`, `billing_unit`, `status`, `paused_reason`, `staff_note`
+- `jobs`: `id`, `farmer_id`, `field_id`, `service_id`, `job_code`, `booking_id`, `operator_id`, `scheduled_start`, `scheduled_end`, `billing_unit`, `status`, `paused_reason`, `staff_note`
 - `farmers`: `id`, `full_name`, `phone`, `village`
 - `fields`: `id`, `name`, `village`, `area_acres`, `crop`, `landmark`
 - `services`: `id`, `code`, `name`, `name_hi`, `billing_unit`
 - `job_equipment` + `machines`: `machine_id`, `role_label`, `is_primary`, `machine_code`, `name`, `category`, `make_model`, `registration_no`, `last_meter_reading`, `meter_unit`, `status`
+
+Dispatch creates a job with a unique `job_code`, matching farmer and field, an active operator profile, and an increasing timestamptz slot. The database generates `id` and defaults `status` to `assigned`. The booking link and staff note are optional. A booking alone does not assign work.
+
+Insert one `job_equipment` row per machine with `job_id` and `machine_id`. Mark the tractor or other hour-meter machine primary. Start requires a machine with `meter_unit = 'hours'`, preferring primary then lowest machine UUID. Use `none` for unmetered implements. The server checks `last_meter_reading` and records one start per job, using server time even if a client supplies `p_started_at`. Keep the operator and equipment stable after start. Use a new job ID for a new start.
 
 ## 3. Output Records Written by the Operator App
 
@@ -39,6 +43,13 @@ All mutations run through idempotent Postgres RPCs accepting `p_client_request_i
 | Submit Work for Confirmation | `public.submit_job_for_confirmation(...)` | `job_work_revisions`, `job_work_logs`, `jobs`, `machines`, `operator_action_requests` | Farmer review, Staff audit |
 | Record Farmer Confirmation | `public.record_farmer_confirmation(...)` | `job_confirmations`, `jobs`, `machines`, `operator_action_requests` | Billing / Khata (only `confirmed` revisions) |
 | Report Breakdown | `public.report_breakdown(...)` | `machine_breakdowns`, `machines`, `jobs`, `operator_action_requests` | Mechanic / Dispatch / Admin |
+
+### Diesel and downtime
+
+Both logging RPCs require an active assigned operator and `jobs.status = 'in_progress'`. Generate a new `p_client_request_id` for each intentional entry and reuse it with the same inputs until acknowledged. A duplicate request returns the earlier result. Re-fetch job details for current totals.
+
+- `log_fuel_fill` requires an assigned machine with `machines.category` equal to `tractor` or `harvester`. Supply positive `p_litres` to two decimal places and a timestamp with offset in `p_filled_at`. Optional `p_note` and `p_cost_inr` may be null.
+- `log_downtime` requires a nonblank `p_reason` and positive integer `p_duration_minutes`. If supplied, `p_machine_id` must be assigned. Work logs summarize downtime in `total_downtime_minutes`. No meter or billing adjustments are made.
 
 ### Important Billing Rule
 - The Operator App records **meter-derived hours** (`end_meter_reading - start_meter_reading`) and **logged downtime minutes** separately.

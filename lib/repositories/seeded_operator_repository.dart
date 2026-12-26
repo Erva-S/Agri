@@ -433,9 +433,15 @@ class SeededOperatorRepository implements OperatorRepository {
     String? notes,
     required String clientRequestId,
   }) async {
-    if (_handledRequestIds.contains(clientRequestId)) return;
     final job = _requireOwnedJob(jobId);
-    if (durationMinutes <= 0) {
+    if (job.status != 'in_progress') {
+      throw const OperatorException('Only In Progress jobs accept logs.');
+    }
+    if (machineId != null && !job.equipment.any((m) => m.id == machineId)) {
+      throw const OperatorException('Invalid machine for this job.');
+    }
+    if (_handledRequestIds.contains(clientRequestId)) return;
+    if (reason.trim().isEmpty || durationMinutes <= 0) {
       throw const OperatorException(
         'Duration must be greater than zero minutes.',
       );
@@ -483,9 +489,18 @@ class SeededOperatorRepository implements OperatorRepository {
     String? note,
     required String clientRequestId,
   }) async {
-    if (_handledRequestIds.contains(clientRequestId)) return;
     final job = _requireOwnedJob(jobId);
-    if (litres <= 0) {
+    if (job.status != 'in_progress') {
+      throw const OperatorException('Only In Progress jobs accept logs.');
+    }
+    if (!job.equipment.any((m) => m.id == machineId && m.acceptsDiesel)) {
+      throw const OperatorException('Invalid machine for this job.');
+    }
+    if (_handledRequestIds.contains(clientRequestId)) return;
+    if (!litres.isFinite ||
+        litres <= 0 ||
+        litres >= 100000000 ||
+        litres != _round2(litres)) {
       throw const OperatorException(
         'Fuel quantity must be greater than zero litres.',
       );
