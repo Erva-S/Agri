@@ -56,6 +56,8 @@ class MachineInfo {
     required this.isPrimary,
   });
 
+  bool get acceptsDiesel => category == 'tractor' || category == 'harvester';
+
   MachineInfo copyWith({double? lastMeterReading, String? status}) {
     return MachineInfo(
       id: id,
@@ -387,6 +389,19 @@ class OperatorJob {
     this.confirmations = const [],
     this.breakdowns = const [],
   });
+
+  // Match start_job even if dispatch omitted a primary or returned unordered rows.
+  MachineInfo? get hourMeter {
+    final meters = equipment.where((m) => m.meterUnit == 'hours').toList()
+      ..sort(
+        (a, b) => a.isPrimary == b.isPrimary
+            ? a.id.compareTo(b.id)
+            : a.isPrimary
+            ? -1
+            : 1,
+      );
+    return meters.firstOrNull;
+  }
 
   MachineInfo get primaryMachine {
     for (final m in equipment) {

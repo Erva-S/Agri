@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
 import 'farmer_review_screen.dart';
 import 'finish_job_screen.dart';
+import 'job_log_sheet.dart';
 import 'report_breakdown_screen.dart';
 
 class JobDetailScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   Future<void> _refresh() async {
+    if (!mounted || _refreshing) return;
     setState(() {
       _refreshing = true;
       _error = null;
@@ -53,6 +55,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (mounted) setState(() => _job = fresh);
     } on OperatorException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = AppStrings.of(context).loadError);
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -71,15 +75,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   Future<void> _openStartJobSheet() async {
     final s = AppStrings.of(context);
-    final primary = _job.primaryMachine;
-    final draftKey = 'start_${_job.id}';
-    final draft = await widget.draftStore.loadDraft(draftKey);
+    final primary = _job.hourMeter;
+    if (primary == null) return;
+    final draftKey = 'start_${_job.operatorId}_${_job.id}';
+    final drafts = widget.draftStore;
+    final draft = await drafts.loadDraft(draftKey);
     final requestId = (draft?['request_id'] as String?) ?? _uuid.v4();
-    final ctrl = TextEditingController(
-      text:
-          (draft?['start_meter'] as String?) ??
-          primary.lastMeterReading.toString(),
-    );
+    var reading = (draft?['start_meter'] as String?) ?? '';
     String? sheetError;
     bool saving = false;
 
@@ -88,7 +90,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
+        builder: (ctx, setSheetState) => SingleChildScrollView(
           padding: EdgeInsets.only(
             left: 16,
             right: 16,
@@ -112,8 +114,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 style: const TextStyle(color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 14),
-              TextField(
-                controller: ctrl,
+              TextFormField(
+                initialValue: reading,
+                enabled: !saving,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -121,10 +124,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   labelText: s.startMeter,
                   suffixText: 'hrs',
                 ),
-                onChanged: (v) => widget.draftStore.saveDraft(draftKey, {
-                  'start_meter': v,
-                  'request_id': requestId,
-                }),
+                onChanged: (v) {
+                  reading = v;
+                  widget.draftStore.saveDraft(draftKey, {
+                    'start_meter': v,
+                    'request_id': requestId,
+                  });
+                },
               ),
               if (sheetError != null) ...[
                 const SizedBox(height: 10),
@@ -141,10 +147,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 onPressed: saving
                     ? null
                     : () async {
-                        final meter = double.tryParse(ctrl.text.trim());
-                        if (meter == null || meter < 0) {
+                        if (saving) return;
+                        final input = reading.trim();
+                        final meter = double.tryParse(input);
+                        if (meter == null ||
+                            !RegExp(r'^[0-9]{1,8}([.][0-9]{1,2})?$')
+                                .hasMatch(input)) {
                           setSheetState(
-                            () => sheetError = 'Enter a valid start reading.',
+                            () => sheetError = s.t(
+                              'Enter hours with up to two decimals.',
+                              'दो दशमलव तक घंटे दर्ज करें।',
+                            ),
                           );
                           return;
                         }
@@ -159,15 +172,25 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             startedAt: DateTime.now(),
                             clientRequestId: requestId,
                           );
-                          await widget.draftStore.clearDraft(draftKey);
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          await _refresh();
-                        } on OperatorException catch (e) {
+                        } catch (e) {
+                          if (!ctx.mounted) return;
                           setSheetState(() {
                             saving = false;
-                            sheetError = e.message;
+                            sheetError = e is OperatorException
+                                ? e.message
+                                : s.t(
+                                    'Could not confirm start. Retry or refresh.',
+                                    'पुष्टि नहीं हुई। फिर प्रयास करें या रीफ़्रेश करें।',
+                                  );
                           });
+                          return;
                         }
+                        if (ctx.mounted &&
+                            ModalRoute.of(ctx)?.isCurrent == true) {
+                          Navigator.of(ctx).pop();
+                        }
+                        await _refresh();
+                        await drafts.clearDraft(draftKey);
                       },
                 child: saving
                     ? const SizedBox(
@@ -185,271 +208,30 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         ),
       ),
     );
-    ctrl.dispose();
   }
 
-  Future<void> _openDowntimeSheet() async {
-    final s = AppStrings.of(context);
-    final requestId = _uuid.v4();
-    final reasonCtrl = TextEditingController();
-    final minutesCtrl = TextEditingController(text: '30');
-    final noteCtrl = TextEditingController();
-    String? selectedMachineId = _job.primaryMachine.id;
-    String? sheetError;
-    bool saving = false;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  s.logDowntime,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (_job.equipment.length > 1) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedMachineId,
-                    decoration: const InputDecoration(labelText: 'Machine'),
-                    items: _job.equipment
-                        .map(
-                          (m) => DropdownMenuItem(
-                            value: m.id,
-                            child: Text('${m.name} (${m.roleLabel})'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) =>
-                        setSheetState(() => selectedMachineId = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                    hintText: 'e.g. Tractor stuck in wet soil',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: minutesCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Duration (minutes)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                  ),
-                ),
-                if (sheetError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    sheetError!,
-                    style: const TextStyle(color: AppTheme.dangerRed),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final mins = int.tryParse(minutesCtrl.text.trim());
-                          if (reasonCtrl.text.trim().isEmpty ||
-                              mins == null ||
-                              mins <= 0) {
-                            setSheetState(
-                              () => sheetError =
-                                  'Enter a reason and valid minutes.',
-                            );
-                            return;
-                          }
-                          setSheetState(() => saving = true);
-                          try {
-                            await widget.repository.logDowntime(
-                              jobId: _job.id,
-                              machineId: selectedMachineId,
-                              reason: reasonCtrl.text.trim(),
-                              durationMinutes: mins,
-                              startedAt: DateTime.now(),
-                              notes: noteCtrl.text.trim(),
-                              clientRequestId: requestId,
-                            );
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                            await _refresh();
-                          } on OperatorException catch (e) {
-                            setSheetState(() {
-                              saving = false;
-                              sheetError = e.message;
-                            });
-                          }
-                        },
-                  child: Text(s.submit),
-                ),
-              ],
-            ),
-          ),
+  Future<void> _log({required bool diesel}) async {
+    final saved = await showJobLogSheet(
+      context,
+      job: _job,
+      diesel: diesel,
+      repository: widget.repository,
+      drafts: widget.draftStore,
+    );
+    if (!mounted || !saved) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppStrings.of(context).t('Entry saved.', 'प्रविष्टि सहेजी गई।'),
         ),
       ),
     );
-    reasonCtrl.dispose();
-    minutesCtrl.dispose();
-    noteCtrl.dispose();
+    await _refresh();
   }
 
-  Future<void> _openFuelSheet() async {
-    final s = AppStrings.of(context);
-    final requestId = _uuid.v4();
-    final litresCtrl = TextEditingController();
-    final costCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-    String selectedMachineId = _job.primaryMachine.id;
-    String? sheetError;
-    bool saving = false;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  s.logFuel,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedMachineId,
-                  decoration: const InputDecoration(labelText: 'Machine'),
-                  items: _job.equipment
-                      .map(
-                        (m) => DropdownMenuItem(
-                          value: m.id,
-                          child: Text('${m.name} (${m.roleLabel})'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setSheetState(() => selectedMachineId = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: litresCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Diesel (litres)',
-                    suffixText: 'L',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: costCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Cost (INR, optional)',
-                    prefixText: '₹ ',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                  ),
-                ),
-                if (sheetError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    sheetError!,
-                    style: const TextStyle(color: AppTheme.dangerRed),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final litres = double.tryParse(
-                            litresCtrl.text.trim(),
-                          );
-                          final cost = costCtrl.text.trim().isEmpty
-                              ? null
-                              : double.tryParse(costCtrl.text.trim());
-                          if (litres == null || litres <= 0) {
-                            setSheetState(
-                              () => sheetError =
-                                  'Enter fuel litres greater than 0.',
-                            );
-                            return;
-                          }
-                          setSheetState(() => saving = true);
-                          try {
-                            await widget.repository.logFuelFill(
-                              jobId: _job.id,
-                              machineId: selectedMachineId,
-                              litres: litres,
-                              filledAt: DateTime.now(),
-                              costInr: cost,
-                              note: noteCtrl.text.trim(),
-                              clientRequestId: requestId,
-                            );
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                            await _refresh();
-                          } on OperatorException catch (e) {
-                            setSheetState(() {
-                              saving = false;
-                              sheetError = e.message;
-                            });
-                          }
-                        },
-                  child: Text(s.submit),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    litresCtrl.dispose();
-    costCtrl.dispose();
-    noteCtrl.dispose();
+  String _machineLabel(String id) {
+    final machine = _job.equipment.where((m) => m.id == id).firstOrNull;
+    return machine == null ? id : '${machine.machineCode} · ${machine.name}';
   }
 
   @override
@@ -590,9 +372,23 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             ],
             const SizedBox(height: 12),
             // Primary Actions
-            if (isAssigned)
+            if (_job.workLog != null)
+              Text(
+                '${s.startMeter}: ${_job.workLog!.startMeterReading.toStringAsFixed(2)} hrs • ${timeFmt.format(_job.workLog!.startedAt.toLocal())}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            if (_error != null)
+              OutlinedButton(onPressed: _refresh, child: Text(s.retry))
+            else if (isAssigned && _job.hourMeter == null)
+              Text(
+                s.t(
+                  'No hour meter assigned. Contact dispatch.',
+                  'घंटा मीटर उपलब्ध नहीं है। डिस्पैच से संपर्क करें।',
+                ),
+              )
+            else if (isAssigned)
               ElevatedButton.icon(
-                onPressed: _openStartJobSheet,
+                onPressed: _refreshing ? null : _openStartJobSheet,
                 icon: const Icon(Icons.play_arrow),
                 label: Text(s.startJob),
               ),
@@ -601,7 +397,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _openDowntimeSheet,
+                      onPressed: _refreshing || _error != null
+                          ? null
+                          : () => _log(diesel: false),
                       icon: const Icon(Icons.timer_off_outlined),
                       label: Text(s.logDowntime),
                     ),
@@ -609,7 +407,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _openFuelSheet,
+                      onPressed: _refreshing || _error != null
+                          ? null
+                          : () => _log(diesel: true),
                       icon: const Icon(Icons.local_gas_station_outlined),
                       label: Text(s.logFuel),
                     ),
@@ -830,14 +630,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         value: '${_job.totalDowntimeMinutes} min',
                       ),
                       _InfoLine(
-                        label: 'Diesel Logged',
+                        label: s.t('Diesel logged', 'दर्ज डीज़ल'),
                         value: '${_job.totalFuelLitres.toStringAsFixed(2)} L',
                       ),
                       if (_job.downtimeLogs.isNotEmpty) ...[
                         const Divider(height: 18),
                         ..._job.downtimeLogs.map(
                           (d) => Text(
-                            '• Downtime: ${d.reason} (${d.durationMinutes} min)',
+                            '• ${s.loggedDowntime}: ${d.reason} (${d.durationMinutes} min)',
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),
@@ -846,7 +646,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         const Divider(height: 18),
                         ..._job.fuelLogs.map(
                           (f) => Text(
-                            '• Fuel: ${f.litres.toStringAsFixed(2)} L${f.costInr != null ? ' (₹${f.costInr!.toStringAsFixed(0)})' : ''}${f.note != null ? ' — ${f.note}' : ''}',
+                            '• ${_machineLabel(f.machineId)} · ${timeFmt.format(f.filledAt)} · ${f.litres.toStringAsFixed(2)} L${f.costInr != null ? ' (₹${f.costInr!.toStringAsFixed(0)})' : ''}${f.note != null ? ' — ${f.note}' : ''}',
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),

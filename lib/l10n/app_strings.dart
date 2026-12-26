@@ -37,7 +37,7 @@ class AppStrings {
   String get navProfile => t('Profile', 'प्रोफ़ाइल');
 
   // Tabs
-  String get tabToday => t('Today', 'आज');
+  String get tabToday => t('Due', 'आज तक');
   String get tabUpcoming => t('Upcoming', 'आने वाले');
   String get tabCompleted => t('Completed', 'पूरे हुए');
 
@@ -80,8 +80,8 @@ class AppStrings {
 
   // Common actions
   String get startJob => t('Start Job', 'काम शुरू करें');
-  String get logDowntime => t('Log Downtime', 'रुकावट दर्ज करें');
-  String get logFuel => t('Log Diesel Fill', 'डीज़ल भरना दर्ज करें');
+  String get logDowntime => t('Log downtime', 'रुकावट दर्ज करें');
+  String get logFuel => t('Log diesel', 'डीज़ल भरना दर्ज करें');
   String get finishJob => t('Finish Job', 'काम पूरा करें');
   String get reportBreakdown => t('Report Breakdown', 'खराबी रिपोर्ट करें');
   String get reviewWithFarmer => t('Farmer Review', 'किसान समीक्षा');

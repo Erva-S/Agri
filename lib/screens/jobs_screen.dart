@@ -78,13 +78,13 @@ class _JobsScreenState extends State<JobsScreen>
         ),
       ),
     );
-    await _loadJobs();
+    if (mounted) await _loadJobs();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final today = _jobs.where((j) => j.isToday && !j.isCompleted).toList();
+    final today = _jobs.where((j) => !j.isUpcoming && !j.isCompleted).toList();
     final upcoming = _jobs.where((j) => j.isUpcoming).toList();
     final completed = _jobs.where((j) => j.isCompleted).toList();
 
@@ -194,6 +194,7 @@ class _JobList extends StatelessWidget {
       return RefreshIndicator(
         onRefresh: onRefresh,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
             const SizedBox(height: 90),
             const Icon(
@@ -219,6 +220,7 @@ class _JobList extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(14),
         itemCount: jobs.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -278,12 +280,14 @@ class _JobCard extends StatelessWidget {
                     color: AppTheme.textSecondary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '${dateFmt.format(job.scheduledStart)} • ${timeFmt.format(job.scheduledStart)} - ${timeFmt.format(job.scheduledEnd)}',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textSecondary,
+                  Expanded(
+                    child: Text(
+                      '${dateFmt.format(job.scheduledStart)} • ${timeFmt.format(job.scheduledStart)} - ${timeFmt.format(job.scheduledEnd)}',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -332,25 +336,30 @@ class _JobCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${job.jobCode} • ${s.billingUnitLabel(job.billingUnit)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textSecondary,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F4F6),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '${job.jobCode} • ${s.billingUnitLabel(job.billingUnit)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   Text(
                     '${job.savedAreaAcres.toStringAsFixed(2)} ${s.acres}',
                     style: const TextStyle(
