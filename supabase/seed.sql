@@ -94,9 +94,22 @@ begin
     ('66666666-6666-6666-6666-666666666604', 'JOB-104', '55555555-5555-5555-5555-555555555504', '22222222-2222-2222-2222-222222222204', '33333333-3333-3333-3333-333333333304', '11111111-1111-1111-1111-111111111101', v_op1, date_trunc('day', now()) + interval '1 day 9 hours', date_trunc('day', now()) + interval '1 day 13 hours', 'hourly', 'assigned', null)
   on conflict (id) do nothing;
 
+  -- Fresh stop-report scenario. Keep the existing active JOB-103 intact.
+  insert into public.machines (id,machine_code,name,category,make_model,last_meter_reading)
+  values ('44444444-4444-4444-4444-444444444406','HRV-02','Kartar 4000 #2','harvester','Kartar 4000 Combine',410.25)
+  on conflict (id) do nothing;
+
+  insert into public.jobs (id,job_code,farmer_id,field_id,service_id,operator_id,scheduled_start,scheduled_end,billing_unit)
+  values ('66666666-6666-6666-6666-666666666606','JOB-106',
+    '22222222-2222-2222-2222-222222222204','33333333-3333-3333-3333-333333333304',
+    '11111111-1111-1111-1111-111111111103',v_op1,
+    date_trunc('day', now()) + interval '16 hours',date_trunc('day', now()) + interval '19 hours','per_acre')
+  on conflict (id) do nothing;
+
   -- Equipment assignments
   insert into public.job_equipment (job_id, machine_id, role_label, is_primary)
   values
+    ('66666666-6666-6666-6666-666666666606','44444444-4444-4444-4444-444444444406','Combine Harvester',true),
     ('66666666-6666-6666-6666-666666666601', '44444444-4444-4444-4444-444444444401', 'Tractor', true),
     ('66666666-6666-6666-6666-666666666601', '44444444-4444-4444-4444-444444444402', 'Rotavator', false),
     ('66666666-6666-6666-6666-666666666602', '44444444-4444-4444-4444-444444444403', 'Tractor', true),

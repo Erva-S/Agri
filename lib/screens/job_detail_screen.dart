@@ -9,6 +9,7 @@ import '../repositories/operator_repository.dart';
 import '../services/draft_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/field_photo.dart';
 import 'farmer_review_screen.dart';
 import 'finish_job_screen.dart';
 import 'job_log_sheet.dart';
@@ -54,6 +55,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       final fresh = await widget.repository.fetchJobById(widget.jobId);
       if (mounted) setState(() => _job = fresh);
     } on OperatorException catch (e) {
+      if (mounted &&
+          e.isPermissionDenied &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+        return;
+      }
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = AppStrings.of(context).loadError);
@@ -229,6 +236,19 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     await _refresh();
   }
 
+  String _alertLabel(String? status, AppStrings s) {
+    if (!widget.repository.isLiveBackend) {
+      return s.t('Pending (demo only)', 'लंबित (केवल डेमो)');
+    }
+    return switch (status) {
+      'pending' => s.t('Pending', 'लंबित'),
+      'sending' => s.t('Sending', 'भेज रहे हैं'),
+      'failed' => s.t('Failed · retry scheduled', 'विफल · दोबारा प्रयास होगा'),
+      'accepted' => s.t('Accepted by webhook', 'वेबहुक ने स्वीकार किया'),
+      _ => s.t('No recorded delivery', 'कोई जानकारी नहीं'),
+    };
+  }
+
   String _machineLabel(String id) {
     final machine = _job.equipment.where((m) => m.id == id).firstOrNull;
     return machine == null ? id : '${machine.machineCode} · ${machine.name}';
@@ -379,6 +399,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ),
             if (_error != null)
               OutlinedButton(onPressed: _refresh, child: Text(s.retry))
+            else if (isAssigned &&
+                _job.equipment.any(
+                  (m) => m.status == 'unavailable' || m.status == 'maintenance',
+                ))
+              Text(
+                s.t(
+                  'Machine unavailable. Contact dispatch.',
+                  'मशीन अनुपलब्ध है। डिस्पैच से संपर्क करें।',
+                ),
+              )
             else if (isAssigned && _job.hourMeter == null)
               Text(
                 s.t(
@@ -452,25 +482,27 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 label: Text(s.reviewWithFarmer),
               ),
             ],
-            if (isActive || isAssigned || isAwaiting) ...[
+            if (isActive && _job.equipment.isNotEmpty) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppTheme.dangerRed,
                   side: const BorderSide(color: AppTheme.dangerRed, width: 1.5),
                 ),
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ReportBreakdownScreen(
-                        job: _job,
-                        repository: widget.repository,
-                        draftStore: widget.draftStore,
-                      ),
-                    ),
-                  );
-                  await _refresh();
-                },
+                onPressed: _refreshing || _error != null
+                    ? null
+                    : () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ReportBreakdownScreen(
+                              job: _job,
+                              repository: widget.repository,
+                              draftStore: widget.draftStore,
+                            ),
+                          ),
+                        );
+                        await _refresh();
+                      },
                 icon: const Icon(Icons.report_problem_outlined),
                 label: Text(s.reportBreakdown),
               ),
@@ -624,6 +656,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             value:
                                 '${_job.workLog!.endMeterReading!.toStringAsFixed(2)} hrs',
                           ),
+                        if (_job.workLog!.endedAt != null)
+                          _InfoLine(
+                            label: s.t(
+                              'Operator elapsed time',
+                              'ऑपरेटर का कुल समय',
+                            ),
+                            value:
+                                '${_job.workLog!.endedAt!.difference(_job.workLog!.startedAt).inMinutes} min',
+                          ),
                         if (_job.workLog!.meterHours != null)
                           _InfoLine(
                             label: s.meterHours,
@@ -717,23 +758,47 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Breakdown Reports',
-                        style: TextStyle(
+                      Text(
+                        s.t('Breakdown Reports', 'खराबी की रिपोर्ट'),
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      ..._job.breakdowns.map(
-                        (b) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Text(
-                            '• ${b.status.toUpperCase()}: ${b.description} (meter ${b.meterReading.toStringAsFixed(2)})${b.staffResolutionNote != null ? '\n  ${b.staffResolutionNote}' : ''}',
-                            style: const TextStyle(fontSize: 13),
-                          ),
+                      for (final b in _job.breakdowns) ...[
+                        const Divider(),
+                        Text(
+                          '${b.machineLabel ?? _machineLabel(b.machineId)} · ${b.status.replaceAll("_", " ")}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                      ),
+                        Text(
+                          '${timeFmt.format(b.reportedAt)} · ${b.jobPaused ? s.t("Work stopped", "काम रुका") : s.t("Work continued", "काम जारी रहा")}',
+                        ),
+                        Text(b.description),
+                        if (b.meterReading != null)
+                          Text(
+                            '${s.t("Meter at report", "रिपोर्ट पर मीटर")}: ${b.meterReading!.toStringAsFixed(2)} hrs',
+                          ),
+                        if (b.acresCompleted != null)
+                          Text(
+                            '${s.t("Progress", "प्रगति")}: ${b.acresCompleted!.toStringAsFixed(2)} ${s.acres}',
+                          ),
+                        if (b.progressNotes?.isNotEmpty == true)
+                          Text(b.progressNotes!),
+                        Text(
+                          '${s.t("Mechanic alert", "मैकेनिक सूचना")}: ${_alertLabel(b.alertStatus, s)}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        if (b.staffResolutionNote != null)
+                          Text(b.staffResolutionNote!),
+                        if (b.photoPath != null)
+                          FieldPhoto(
+                            key: ValueKey(b.id),
+                            path: b.photoPath!,
+                            repository: widget.repository,
+                          ),
+                      ],
                     ],
                   ),
                 ),

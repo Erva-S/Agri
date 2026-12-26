@@ -15,6 +15,18 @@ set local role authenticated;
 do $$
 declare
   j uuid := current_setting('test.job')::uuid;
+  meter numeric;
+begin
+  select last_meter_reading into strict meter from public.machines where machine_code='TRC-02';
+  perform public.start_job(j,meter,null,gen_random_uuid());
+end $$;
+reset role;
+-- Simulate four elapsed hours. Engine hours and downtime must remain independent.
+update public.job_work_logs set started_at=now()-interval '4 hours' where job_id=current_setting('test.job')::uuid;
+set local role authenticated;
+do $$
+declare
+  j uuid := current_setting('test.job')::uuid;
   photo text := current_setting('test.photo');
   meter numeric;
   bad numeric;
@@ -22,8 +34,7 @@ declare
   v1 uuid;
   v2 uuid;
 begin
-  select last_meter_reading into strict meter from public.machines where machine_code='TRC-02';
-  perform public.start_job(j,meter,null,gen_random_uuid());
+  select start_meter_reading into strict meter from public.job_work_logs where job_id=j;
   perform public.log_downtime(j,null,'Wet soil',60,now(),null,gen_random_uuid());
   foreach bad in array array[meter-1,'NaN'::numeric,'Infinity'::numeric,meter+0.001] loop
     begin
@@ -90,6 +101,8 @@ begin
   end loop;
   if (select count(*) from public.job_confirmations where job_id=j)<>2
     or (select count(*) from public.job_work_revisions where job_id=j)<>2
+    or not exists(select from public.job_work_logs where job_id=j and operator_elapsed_seconds=14400
+      and meter_hours=2.25 and total_downtime_minutes=60)
     or not exists(select from public.jobs where id=j and status='completed')
     or not exists(select from public.job_confirmations where job_id=j and revision_id=rev
       and confirmed_by_channel='operator_device' and decision='confirmed' and confirmed_at is not null

@@ -38,7 +38,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
       completion_photo_path, billing_unit_snapshot, submitted_at
     ),
     job_confirmations ( id, job_id, revision_id, revision_version, decision, correction_note, confirmed_at ),
-    machine_breakdowns ( id, job_id, machine_id, meter_reading, description, photo_path, can_continue, job_paused, status, staff_resolution_note, reported_at )
+    machine_breakdowns ( machine_label, progress_notes, acres_completed, client_request_id, mechanic_alerts ( delivery_status ), id, job_id, machine_id, meter_reading, description, photo_path, can_continue, job_paused, status, staff_resolution_note, reported_at )
   ''';
 
   @override
@@ -332,19 +332,23 @@ class SupabaseOperatorRepository implements OperatorRepository {
   Future<BreakdownReport> reportBreakdown({
     required String jobId,
     required String machineId,
-    required double meterReading,
+    double? meterReading,
+    String? progressNotes,
+    double? acresCompleted,
     required String description,
     String? photoPath,
     required bool canContinue,
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final result = await _client.rpc(
         'report_breakdown',
         params: {
           'p_job_id': jobId,
           'p_machine_id': machineId,
           'p_meter_reading': meterReading,
+          'p_progress_notes': progressNotes,
+          'p_acres_completed': acresCompleted,
           'p_description': description,
           'p_photo_path': photoPath,
           'p_can_continue': canContinue,
@@ -352,10 +356,13 @@ class SupabaseOperatorRepository implements OperatorRepository {
         },
       );
       final job = await fetchJobById(jobId);
-      if (job.breakdowns.isEmpty) {
+      final report = job.breakdowns
+          .where((b) => b.id == result['breakdown_id'])
+          .firstOrNull;
+      if (report == null) {
         throw const OperatorException('Breakdown record could not be loaded.');
       }
-      return job.breakdowns.first;
+      return report;
     } on PostgrestException catch (e) {
       throw _mapPostgrest(e);
     }

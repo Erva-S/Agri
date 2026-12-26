@@ -49,7 +49,7 @@ All mutations run through idempotent Postgres RPCs accepting `p_client_request_i
 | Log Fuel Fill | `public.log_fuel_fill(...)` | `job_fuel_logs`, `operator_action_requests` | Fleet fuel & cost tracking |
 | Submit Work for Confirmation | `public.submit_job_for_confirmation(...)` | `job_work_revisions`, `job_work_logs`, `jobs`, `machines`, `operator_action_requests` | Farmer review, Staff audit |
 | Record Farmer Confirmation | `public.record_farmer_confirmation(...)` | `job_confirmations`, `jobs`, `machines`, `operator_action_requests` | Billing / Khata (only `confirmed` revisions) |
-| Report Breakdown | `public.report_breakdown(...)` | `machine_breakdowns`, `machines`, `jobs`, `operator_action_requests` | Mechanic / Dispatch / Admin |
+| Report Breakdown | `public.report_breakdown(...)` | `machine_breakdowns`, `mechanic_alerts`, `machines`, `jobs`, `operator_action_requests` | Mechanic / Dispatch / Admin |
 
 ### Diesel and downtime
 
@@ -58,7 +58,13 @@ Both logging RPCs require an active assigned operator and `jobs.status = 'in_pro
 - `log_fuel_fill` requires an assigned machine with `machines.category` equal to `tractor` or `harvester`. Supply positive `p_litres` to two decimal places and a timestamp with offset in `p_filled_at`. Optional `p_note` and `p_cost_inr` may be null.
 - `log_downtime` requires a nonblank `p_reason` and positive integer `p_duration_minutes`. If supplied, `p_machine_id` must be assigned. Work logs summarize downtime in `total_downtime_minutes`. No meter or billing adjustments are made.
 
+### Breakdown handoff
+
+See [setup and tests](BREAKDOWNS.md). The operator RPC accepts nullable `p_meter_reading` only for unmetered equipment. Supply `p_progress_notes` and `p_acres_completed` when available. Dispatch uses `dispatch_breakdowns()` and `clear_breakdown(p_breakdown_id,p_note)`. For a replacement of the original metered machine after start, preserve the existing meter record and dispatch a new linked job for the replacement. No cross-machine meter arithmetic is defined.
+
 ### Important Billing Rule
+
+- `job_work_logs.operator_elapsed_seconds` is computed from actual start and end timestamps. It includes pauses. Payroll, paid breaks and downtime deductions are undecided.
 - The Operator App records **meter-derived hours** (`end_meter_reading - start_meter_reading`) and **logged downtime minutes** separately.
 - **Approved billable hours** are intentionally NOT computed or locked inside the operator app; Billing/Staff applies the agreed rule using the latest confirmed `job_work_revisions` snapshot and `billing_unit_snapshot`.
 

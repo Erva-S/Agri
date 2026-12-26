@@ -24,7 +24,8 @@ class JobsScreen extends StatefulWidget {
 }
 
 class _JobsScreenState extends State<JobsScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  int _generation = 0;
   late final TabController _tabController;
   List<OperatorJob> _jobs = const [];
   bool _loading = true;
@@ -34,17 +35,27 @@ class _JobsScreenState extends State<JobsScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 3, vsync: this);
     _loadJobs();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.repository.isLiveBackend) {
+      _loadJobs();
+    }
+  }
+
   Future<void> _loadJobs() async {
+    final generation = ++_generation;
     setState(() {
       _loading = true;
       _error = null;
@@ -52,18 +63,20 @@ class _JobsScreenState extends State<JobsScreen>
     });
     try {
       final jobs = await widget.repository.fetchJobs();
-      if (mounted) setState(() => _jobs = jobs);
+      if (mounted && generation == _generation) setState(() => _jobs = jobs);
     } on OperatorException catch (e) {
-      if (mounted) {
+      if (mounted && generation == _generation) {
         setState(() {
           _error = e.message;
           _permissionDenied = e.isPermissionDenied;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted && generation == _generation) setState(() => _error = '$e');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
     }
   }
 

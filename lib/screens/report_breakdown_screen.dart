@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+import 'dart:io';
+
+import '../widgets/field_photo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -46,76 +49,129 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   String? _submitError;
   late String _requestId;
 
-  String get _draftKey => 'breakdown_${widget.job.id}';
+  final _progress = TextEditingController();
+  final _acres = TextEditingController();
+  bool _restoring = true;
+  bool _uncertain = false;
+  String? _localPath;
+  MachineInfo get _machine =>
+      widget.job.equipment.firstWhere((m) => m.id == _selectedMachineId);
+  String get _draftKey => 'breakdown_${widget.job.operatorId}_${widget.job.id}';
 
   @override
   void initState() {
     super.initState();
     _requestId = _uuid.v4();
-    final primary = widget.job.primaryMachine;
-    _selectedMachineId = primary.id;
-    _meterCtrl = TextEditingController(
-      text: (widget.job.workLog?.startMeterReading ?? primary.lastMeterReading)
-          .toString(),
-    );
+    _selectedMachineId = widget.job.primaryMachine.id;
+    _meterCtrl = TextEditingController();
     _descCtrl = TextEditingController();
     _restoreDraft();
-    _meterCtrl.addListener(_persistDraft);
-    _descCtrl.addListener(_persistDraft);
   }
 
   @override
   void dispose() {
-    _meterCtrl.dispose();
-    _descCtrl.dispose();
+    for (final c in [_meterCtrl, _descCtrl, _progress, _acres]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _restoreDraft() async {
-    final draft = await widget.draftStore.loadDraft(_draftKey);
-    if (draft == null || !mounted) return;
-    setState(() {
-      if ((draft['meter'] as String?)?.isNotEmpty == true) {
-        _meterCtrl.text = draft['meter'] as String;
+    final d = await widget.draftStore.loadDraft(_draftKey);
+    if (!mounted) return;
+    if (d != null &&
+        !widget.job.breakdowns.any((b) => b.requestId == d['request_id'])) {
+      final assigned = widget.job.equipment.any((m) => m.id == d['machine']);
+      if (assigned) {
+        _selectedMachineId = d['machine'];
+        _meterCtrl.text = d['meter'] ?? '';
+      } else {
+        _submitError =
+            'Equipment changed. Check the selected machine before submitting.';
       }
-      if ((draft['desc'] as String?)?.isNotEmpty == true) {
-        _descCtrl.text = draft['desc'] as String;
+      _requestId = d['request_id'] ?? _requestId;
+      _descCtrl.text = d['desc'] ?? '';
+      _progress.text = d['notes'] ?? '';
+      _acres.text = d['acres'] ?? '';
+      _canContinue = d['can_continue'] ?? false;
+      _uploadedPhotoPath = d['photo'];
+      _localPath = d['local'];
+      _uncertain = assigned && d['sent'] == true;
+      if (_uncertain) {
+        _submitError = 'Save not confirmed. Retry or refresh Job Details.';
       }
-      if (draft['can_continue'] is bool) {
-        _canContinue = draft['can_continue'] as bool;
+      if (_uploadedPhotoPath != null) {
+        _uploadState = 'saved';
+      } else if (_localPath != null) {
+        _uploadState = 'failed';
+        try {
+          _photoBytes = await File(_localPath!).readAsBytes();
+          _photoFileName = _localPath!.split('/').last;
+          _uploadError = 'Retry the photo upload.';
+        } on FileSystemException {
+          _uploadError = 'Select the photo again or remove it.';
+        }
       }
-      if ((draft['request_id'] as String?)?.isNotEmpty == true) {
-        _requestId = draft['request_id'] as String;
-      }
+    }
+    if (mounted) setState(() => _restoring = false);
+  }
+
+  Future<void> _persistDraft() async {
+    if (_restoring) return;
+    await widget.draftStore.saveDraft(_draftKey, {
+      'machine': _selectedMachineId,
+      'meter': _meterCtrl.text,
+      'desc': _descCtrl.text,
+      'notes': _progress.text,
+      'acres': _acres.text,
+      'can_continue': _canContinue,
+      'request_id': _requestId,
+      'photo': _uploadedPhotoPath,
+      'local': _localPath,
+      'sent': _uncertain,
     });
   }
 
-  void _persistDraft() {
-    widget.draftStore.saveDraft(_draftKey, {
-      'meter': _meterCtrl.text,
-      'desc': _descCtrl.text,
-      'can_continue': _canContinue,
-      'request_id': _requestId,
+  void _removePhoto() {
+    setState(() {
+      _localPath = null;
+      _photoBytes = null;
+      _photoFileName = null;
+      _uploadedPhotoPath = null;
+      _uploadState = 'idle';
+      _uploadError = null;
     });
+    _persistDraft();
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
-    final file = await _picker.pickImage(
-      source: source,
-      maxWidth: 1600,
-      imageQuality: 80,
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (!mounted) return;
-    setState(() {
-      _photoBytes = bytes;
-      _photoFileName = file.name.isEmpty ? 'breakdown.jpg' : file.name;
-      _uploadedPhotoPath = null;
-      _uploadState = 'pending';
-      _uploadError = null;
-    });
-    await _uploadPhoto();
+    try {
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 80,
+      );
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _photoBytes = bytes;
+        _photoFileName = file.name;
+        _localPath = file.path;
+        _uploadedPhotoPath = null;
+        _uploadState = 'pending';
+        _uploadError = null;
+      });
+      await _persistDraft();
+      if (mounted) await _uploadPhoto();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _uploadState = 'failed';
+          _uploadError = 'Could not attach photo. Try again or remove it.';
+        });
+      }
+    }
   }
 
   Future<void> _uploadPhoto() async {
@@ -133,8 +189,10 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       if (!mounted) return;
       setState(() {
         _uploadedPhotoPath = path;
+        _localPath = null;
         _uploadState = 'saved';
       });
+      await _persistDraft();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -145,22 +203,32 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (_submitting || _uploadState == 'pending' || _uploadState == 'failed') {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _submitting = true;
       _submitError = null;
     });
     try {
+      _uncertain = true;
+      await _persistDraft();
+      if (!mounted) return;
       await widget.repository.reportBreakdown(
         jobId: widget.job.id,
         machineId: _selectedMachineId,
-        meterReading: double.parse(_meterCtrl.text.trim()),
+        meterReading: _machine.meterUnit == 'hours'
+            ? double.parse(_meterCtrl.text.trim())
+            : null,
+        progressNotes: _progress.text.trim(),
+        acresCompleted: double.tryParse(_acres.text.trim()),
         description: _descCtrl.text.trim(),
         photoPath: _uploadedPhotoPath,
         canContinue: _canContinue,
         clientRequestId: _requestId,
       );
+      if (!mounted) return;
       await widget.draftStore.clearDraft(_draftKey);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -171,9 +239,18 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       );
       Navigator.of(context).pop(true);
     } on OperatorException catch (e) {
+      if (mounted) {
+        _uncertain = false;
+        await _persistDraft();
+      }
       if (mounted) setState(() => _submitError = e.message);
     } catch (e) {
-      if (mounted) setState(() => _submitError = '$e');
+      if (mounted) {
+        setState(
+          () => _submitError =
+              'Save not confirmed. Retry or refresh Job Details.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -182,6 +259,18 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    if (_restoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final locked = _submitting || _uncertain || _uploadState == 'pending';
+    String? validateDecimal(String? value) {
+      if (!RegExp(r'^[0-9]{1,8}([.][0-9]{1,2})?$')
+          .hasMatch(value?.trim() ?? '')) {
+        return s.t('Use up to two decimals', 'दो दशमलव तक दर्ज करें');
+      }
+      return null;
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(s.reportBreakdown),
@@ -189,46 +278,72 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       ),
       body: Form(
         key: _formKey,
+        onChanged: _persistDraft,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: _selectedMachineId,
-              decoration: InputDecoration(
-                labelText: s.t('Affected Machine', 'खराब मशीन चुनें'),
+            if (widget.job.equipment.length == 1)
+              Text(
+                '${_machine.machineCode} · ${_machine.name}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              )
+            else
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _selectedMachineId,
+                decoration: InputDecoration(
+                  labelText: s.t('Affected Machine', 'खराब मशीन चुनें'),
+                ),
+                items: widget.job.equipment
+                    .map(
+                      (m) => DropdownMenuItem(
+                        value: m.id,
+                        child: Text(
+                          '${m.machineCode} · ${m.name}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: locked
+                    ? null
+                    : (v) {
+                        if (v == null || v == _selectedMachineId) return;
+                        setState(() {
+                          _selectedMachineId = v;
+                          _meterCtrl.clear();
+                        });
+                        _persistDraft();
+                      },
               ),
-              items: widget.job.equipment
-                  .map(
-                    (m) => DropdownMenuItem(
-                      value: m.id,
-                      child: Text('${m.name} (${m.roleLabel})'),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _selectedMachineId = v);
-              },
-            ),
+            const SizedBox(height: 14),
+            if (_machine.meterUnit == 'hours')
+              TextFormField(
+                enabled: !locked,
+                controller: _meterCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: s.t(
+                    'Current Meter Reading',
+                    'वर्तमान मीटर रीडिंग',
+                  ),
+                  suffixText: 'hrs',
+                  helperText:
+                      '${s.latestMeter}: ${_machine.lastMeterReading.toStringAsFixed(2)}',
+                ),
+                validator: (v) {
+                  final error = validateDecimal(v);
+                  if (error != null) return error;
+                  return double.parse(v!.trim()) < _machine.lastMeterReading
+                      ? 'Reading below latest meter'
+                      : null;
+                },
+              ),
             const SizedBox(height: 14),
             TextFormField(
-              controller: _meterCtrl,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: s.t('Current Meter Reading', 'वर्तमान मीटर रीडिंग'),
-                suffixText: 'hrs',
-              ),
-              validator: (v) {
-                final num = double.tryParse(v?.trim() ?? '');
-                if (num == null || num < 0) {
-                  return 'Enter a valid meter reading';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
+              enabled: !locked,
               controller: _descCtrl,
               maxLines: 4,
               decoration: InputDecoration(
@@ -240,6 +355,33 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                   (v == null || v.trim().isEmpty) ? 'Describe the issue' : null,
             ),
             const SizedBox(height: 14),
+            TextFormField(
+              controller: _progress,
+              enabled: !locked,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: s.t(
+                  'Progress notes (optional)',
+                  'अब तक का काम (वैकल्पिक)',
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _acres,
+              enabled: !locked,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: s.t(
+                  'Acres so far (optional)',
+                  'अब तक एकड़ (वैकल्पिक)',
+                ),
+              ),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? null : validateDecimal(v),
+            ),
             Card(
               child: SwitchListTile(
                 title: Text(
@@ -255,10 +397,12 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                         ),
                 ),
                 value: _canContinue,
-                onChanged: (v) {
-                  setState(() => _canContinue = v);
-                  _persistDraft();
-                },
+                onChanged: locked
+                    ? null
+                    : (v) {
+                        setState(() => _canContinue = v);
+                        _persistDraft();
+                      },
               ),
             ),
             const SizedBox(height: 14),
@@ -271,9 +415,11 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          s.t('Photo (Optional)', 'फोटो (वैकल्पिक)'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        Expanded(
+                          child: Text(
+                            s.t('Photo (Optional)', 'फोटो (वैकल्पिक)'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                         if (_uploadState != 'idle')
                           SyncStateChip(state: _uploadState),
@@ -292,13 +438,26 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                       ),
                       const SizedBox(height: 10),
                     ],
+                    if (_photoBytes == null && _uploadedPhotoPath != null)
+                      FieldPhoto(
+                        key: ValueKey(_uploadedPhotoPath),
+                        path: _uploadedPhotoPath!,
+                        repository: widget.repository,
+                      ),
+                    if (_uploadState != 'idle')
+                      TextButton(
+                        onPressed: locked ? null : _removePhoto,
+                        child: Text(s.t('Remove photo', 'फोटो हटाएँ')),
+                      ),
                     if (_uploadError != null) ...[
                       Text(
                         _uploadError!,
                         style: const TextStyle(color: AppTheme.dangerRed),
                       ),
                       OutlinedButton.icon(
-                        onPressed: _uploadPhoto,
+                        onPressed: locked || _photoBytes == null
+                            ? null
+                            : _uploadPhoto,
                         icon: const Icon(Icons.refresh),
                         label: Text(s.retry),
                       ),
@@ -308,7 +467,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => _pickPhoto(ImageSource.camera),
+                            onPressed: locked
+                                ? null
+                                : () => _pickPhoto(ImageSource.camera),
                             icon: const Icon(Icons.camera_alt_outlined),
                             label: Text(s.takePhoto),
                           ),
@@ -316,7 +477,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => _pickPhoto(ImageSource.gallery),
+                            onPressed: locked
+                                ? null
+                                : () => _pickPhoto(ImageSource.gallery),
                             icon: const Icon(Icons.photo_library_outlined),
                             label: Text(s.t('Gallery', 'गैलरी')),
                           ),
@@ -342,11 +505,14 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.dangerRed,
               ),
-              onPressed: (_submitting || _uploadState == 'pending')
+              onPressed:
+                  (_submitting ||
+                      _uploadState == 'pending' ||
+                      _uploadState == 'failed')
                   ? null
                   : _submit,
               icon: const Icon(Icons.report_problem_outlined),
-              label: Text(s.submit),
+              label: Text(_submitError == null ? s.submit : s.retry),
             ),
           ],
         ),
