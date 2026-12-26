@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
+import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/category_chip.dart';
 import '../../widgets/rental/equipment_card.dart';
@@ -15,12 +16,16 @@ class RentalHomeScreen extends StatefulWidget {
   final bool isHindi;
   final VoidCallback onToggleLanguage;
   final VoidCallback? onOpenOperatorMode;
+  final FarmerSession? farmerSession;
+  final VoidCallback? onSignOut;
 
   const RentalHomeScreen({
     super.key,
     required this.isHindi,
     required this.onToggleLanguage,
     this.onOpenOperatorMode,
+    this.farmerSession,
+    this.onSignOut,
   });
 
   @override
@@ -109,7 +114,9 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       children: [
         RentalHeader(
           title: 'Dharti Rental',
-          location: RentalMockData.defaultLocation,
+          location: (widget.farmerSession?.village.isNotEmpty ?? false)
+              ? widget.farmerSession!.village
+              : RentalMockData.defaultLocation,
           isHindi: h,
           darkHero: true,
           onToggleLanguage: widget.onToggleLanguage,
@@ -433,19 +440,42 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            h ? 'धरती किसान खाता' : 'Dharti Farmer Account',
+                            widget.farmerSession?.name.isNotEmpty == true
+                                ? widget.farmerSession!.name
+                                : (h
+                                      ? 'धरती किसान खाता'
+                                      : 'Dharti Farmer Account'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const Text(
-                            RentalMockData.defaultLocation,
-                            style: TextStyle(
+                          Text(
+                            widget.farmerSession?.village.isNotEmpty == true
+                                ? '${widget.farmerSession!.village} • ${widget.farmerSession!.phone}'
+                                : RentalMockData.defaultLocation,
+                            style: const TextStyle(
                               fontSize: 13,
                               color: AppTheme.textSecondary,
                             ),
                           ),
+                          if (widget.farmerSession != null) ...[
+                            const SizedBox(height: 6),
+                            Chip(
+                              label: Text(
+                                widget.farmerSession!.verified
+                                    ? (h
+                                          ? 'सत्यापित (AI कॉल)'
+                                          : 'Verified (AI Call)')
+                                    : (h
+                                          ? 'असत्यापित (मैनुअल)'
+                                          : 'Unverified (Manual)'),
+                              ),
+                              backgroundColor: widget.farmerSession!.verified
+                                  ? const Color(0xFFECFDF5)
+                                  : const Color(0xFFFFFBEB),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -490,6 +520,21 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                     trailing: const Icon(LucideIcons.chevronRight),
                     onTap: widget.onOpenOperatorMode,
                   ),
+                ),
+              ],
+              if (widget.onSignOut != null) ...[
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.dangerRed,
+                    side: const BorderSide(
+                      color: AppTheme.dangerRed,
+                      width: 1.5,
+                    ),
+                  ),
+                  onPressed: widget.onSignOut,
+                  icon: const Icon(LucideIcons.logOut),
+                  label: Text(h ? 'लॉगआउट' : 'Sign Out'),
                 ),
               ],
             ],

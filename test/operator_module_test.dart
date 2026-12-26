@@ -19,7 +19,7 @@ void main() {
       repo = SeededOperatorRepository();
       await repo.signIn(
         email: SeededOperatorRepository.demoEmail,
-        password: 'password',
+        password: 'demo1234',
       );
     });
 
@@ -76,7 +76,7 @@ void main() {
         await repo.signOut();
         await repo.signIn(
           email: SeededOperatorRepository.secondDemoEmail,
-          password: 'demo',
+          password: 'demo1234',
         );
         expect((await repo.fetchJobs()).single.jobCode, 'JOB-999');
         await expectLater(
@@ -241,7 +241,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Operator Sign In'), findsOneWidget);
-    expect(find.text('Seeded Demo Mode'), findsOneWidget);
+    expect(find.text('Seeded Demo Mode'), findsNothing);
     expect(find.text('Sign In'), findsOneWidget);
   });
 }

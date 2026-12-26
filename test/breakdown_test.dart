@@ -14,7 +14,7 @@ void main() {
         final repo = SeededOperatorRepository(storage: storage);
         await repo.signIn(
           email: SeededOperatorRepository.demoEmail,
-          password: 'demo',
+          password: 'demo1234',
         );
         return repo;
       }
@@ -87,7 +87,7 @@ void main() {
       final repo = SeededOperatorRepository();
       await repo.signIn(
         email: SeededOperatorRepository.demoEmail,
-        password: 'demo',
+        password: 'demo1234',
       );
       const id = 'job-101';
       await repo.startJob(

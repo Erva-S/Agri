@@ -20,6 +20,11 @@ class AppConfig {
 
   static const String fieldPhotosBucket = 'field-photos';
 
+  static const String backendUrl = String.fromEnvironment(
+    'BACKEND_URL',
+    defaultValue: 'http://127.0.0.1:3000',
+  );
+
   static bool get hasSupabaseConfig =>
       supabaseUrl.trim().isNotEmpty && supabasePublishableKey.trim().isNotEmpty;
 }

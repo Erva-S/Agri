@@ -1,4 +1,4 @@
-﻿const path = require('node:path')
+const path = require('node:path')
 require('dotenv').config({quiet:true,path:path.join(__dirname,'.env')})
 const express = require('express')
 const { rateLimit } = require('express-rate-limit')
@@ -24,10 +24,19 @@ const {createConversation} = require('./conversation')
 function createApp(env = process.env, connect = twilio, understand, db=require('./registrations')()) {
   const app = express()
   const registrations=new Map()
+  const loginTokens=new Map()
+  const callToToken=new Map()
+  const tokenTtlMs = Number(env.LOGIN_TOKEN_TTL_MS) > 0 ? Number(env.LOGIN_TOKEN_TTL_MS) : 12*60*1000
   const respond=createConversation(env.SARVAM_API_KEY, understand,(id,name,village,locale)=>{
     const entry=registrations.get(id)
     if(!entry) throw Error('Registration session expired')
     db.save(id,entry.phone,name,village,locale,entry.last4)
+    const loginToken = callToToken.get(id)
+    const tokenEntry = loginToken ? loginTokens.get(loginToken) : null
+    if (tokenEntry && Date.now() <= tokenEntry.expiresAt) {
+      tokenEntry.status = 'verified'
+      tokenEntry.farmer = {name, village, language:locale, phone:entry.phone}
+    }
   })
   const pending = new Set()
   const trialSessions = new Map()
@@ -68,6 +77,26 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
   app.use(express.static(path.join(__dirname,'..','web')))
   app.get('/api/health', (req,res)=>res.json({ok:true}))
   app.get('/api/countries', (req,res)=>res.json(getCountries().map(c=>[c,getCountryCallingCode(c)])))
+  app.get('/api/call/status', rateLimit({
+    windowMs:60000, limit:40, message:{error:'Too many status checks. Wait a moment.'}
+  }), (req,res)=>{
+    const loginToken = req.get('x-login-token')
+    if (typeof loginToken !== 'string' || !loginToken) {
+      return res.json({status:'expired'})
+    }
+    const entry = loginTokens.get(loginToken)
+    if (!entry || Date.now() > entry.expiresAt) {
+      if (entry) {
+        loginTokens.delete(loginToken)
+        callToToken.delete(entry.callSid)
+      }
+      return res.json({status:'expired'})
+    }
+    if (entry.status === 'verified' && entry.farmer) {
+      return res.json({status:'verified', ...entry.farmer})
+    }
+    return res.json({status:'pending'})
+  })
   app.post('/api/call', rateLimit({
     windowMs:60000, limit:5, message:{error:'Too many requests. Wait one minute and try again.'}
   }), express.json({limit:'2kb'}), async (req,res)=>{
@@ -94,13 +123,20 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       if (session) options.url+='?session='+session
       if (mode==='paid') options.method='POST'
       const call = await connect(sid,token,{timeout:15000}).calls.create(options)
+      const loginToken = randomBytes(32).toString('hex')
       registrations.set(call.sid,{phone:to,last4:aadhaarLast4 || null})
-      setTimeout(()=>registrations.delete(call.sid),12*60*1000).unref()
+      loginTokens.set(loginToken, {callSid:call.sid, status:'pending', expiresAt:Date.now()+tokenTtlMs})
+      callToToken.set(call.sid, loginToken)
+      setTimeout(()=>{
+        registrations.delete(call.sid)
+        loginTokens.delete(loginToken)
+        callToToken.delete(call.sid)
+      }, tokenTtlMs).unref()
       if (session && call.sid) {
         trialSessions.set(call.sid,session)
         setTimeout(()=>trialSessions.delete(call.sid), 12*60*1000).unref()
       }
-      res.status(202).json({sid:call.sid,status:call.status})
+      res.status(202).json({sid:call.sid,status:call.status,loginToken})
     } catch (err) {
       console.warn('Call request failed', {status:err.status, code:err.code})
       if (mode==='trial' && err.status===400 && /trial accounts|disallowed parameters/i.test(err.message))
