@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -218,6 +219,21 @@ class AiCallAuthService {
       );
     } on AiCallException {
       rethrow;
+    } on TimeoutException {
+      throw const AiCallException(
+        'The call server took too long. Wait to see if your phone rings before retrying.',
+      );
+    } on http.ClientException {
+      final host = Uri.parse(_baseUrl).host;
+      throw AiCallException(
+        host == '127.0.0.1' || host == 'localhost'
+            ? 'Cannot reach the local call server. Reconnect USB and restore the Android port connection.'
+            : 'Cannot reach the call server. Check your network and try again.',
+      );
+    } on FormatException {
+      throw const AiCallException(
+        'The call server returned an unexpected response. Check the backend address.',
+      );
     } catch (_) {
       throw const AiCallException(
         'Could not confirm your request. Check your connection before retrying.',

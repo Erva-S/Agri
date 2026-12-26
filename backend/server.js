@@ -49,6 +49,8 @@ function createApp(env = process.env, connect = twilio, understand, db = require
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM_NUMBER: from,
     TWILIO_MODE: mode = 'trial', TWILIO_VERIFIED_TO: verified } = env
   const origin = publicOrigin(env.PUBLIC_BASE_URL)
+  // Local allowlist only. Twilio still verifies the recipient on each trial call.
+  const trialRecipients = (verified || '').split(',').map(number => number.trim())
 
   // Only this sub-app is exposed by the development tunnel.
   app.webhooks = express()
@@ -131,10 +133,10 @@ function createApp(env = process.env, connect = twilio, understand, db = require
     if (typeof aadhaarLast4 !== 'string' || (aadhaarLast4 !== '' && !/^\d{4}$/.test(aadhaarLast4)))
       return fail(400, 'Enter only the last four digits or leave the field blank.')
     if (!sid || !token || !valid(from) || !['trial', 'paid'].includes(mode)
-      || (mode === 'trial' && !valid(verified)))
+      || (mode === 'trial' && !trialRecipients.every(valid)))
       return fail(503, 'Check Twilio credentials, mode and phone numbers in .env, then restart.')
-    if (mode === 'trial' && to !== verified)
-      return fail(403, 'Use the verified recipient configured for this trial.')
+    if (mode === 'trial' && !trialRecipients.includes(to))
+      return fail(403, 'This number is not on the Dharti trial list. Ask the administrator to add it and verify it in Twilio.')
     if (!origin) return fail(503, 'Set PUBLIC_BASE_URL to your public HTTPS origin in .env and restart.')
     if (pending.has(to)) return fail(429, 'A call was already requested. Wait one minute.')
     pending.add(to)
@@ -164,6 +166,8 @@ function createApp(env = process.env, connect = twilio, understand, db = require
       res.status(202).json({ sid: call.sid, status: call.status, loginToken })
     } catch (err) {
       console.warn('Call request failed', { status: err.status, code: err.code })
+      if (mode === 'trial' && Number(err.code) === 21219)
+        return fail(403, 'Twilio requires verification. Add this number in Try out Voice and enter the verification code there.')
       if (mode === 'trial' && err.status === 400 && /trial accounts|disallowed parameters/i.test(err.message))
         return fail(400, 'Twilio rejected the custom call on this trial account. Check Try out Voice for supported templates and custom webhook access.')
       const messages = {

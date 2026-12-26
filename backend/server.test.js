@@ -262,3 +262,29 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   await new Promise(r=>setTimeout(r,60))
   assert.deepEqual(await (await fetch(expUrl+'/api/call/status',{headers:{'x-login-token':expToken}})).json(),{status:'expired'})
 })
+
+test('trial supports two allowed recipients and preserves provider verification', async t => {
+  const calls = []
+  const db = require('./registrations')(':memory:')
+  const app = createApp({
+    PUBLIC_BASE_URL: origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_MODE:'trial',
+    TWILIO_VERIFIED_TO:'+919876543210, +919876543211'
+  }, () => ({ calls: { create: async ({to}) => {
+    calls.push(to)
+    if (to.endsWith('1')) throw {status:400,code:21219,message:'trial accounts'}
+    return {sid:'test',status:'queued'}
+  } } }), undefined, db)
+  const server = app.listen(0,'127.0.0.1')
+  t.after(() => { server.close(); db.close() })
+  await require('node:events').once(server,'listening')
+  const send = phone => fetch('http://127.0.0.1:'+server.address().port+'/api/call',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,consent:true})
+  })
+  assert.equal((await send('+919876543210')).status,202)
+  const denied = await send('+919876543211')
+  assert.equal(denied.status,403)
+  assert.match((await denied.json()).error,/Twilio requires verification/)
+  assert.equal((await send('+919876543212')).status,403)
+  assert.deepEqual(calls,['+919876543210','+919876543211'])
+})

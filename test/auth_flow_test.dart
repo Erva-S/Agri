@@ -11,6 +11,34 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test(
+    'AI call distinguishes a missing USB bridge from a trial rejection',
+    () async {
+      for (final offline in [true, false]) {
+        final service = AiCallAuthService(
+          baseUrl: 'http://127.0.0.1:3000',
+          client: MockClient((request) async {
+            if (offline) throw http.ClientException('connection refused');
+            return http.Response(
+              jsonEncode({'error': 'Trial number required'}),
+              403,
+            );
+          }),
+        );
+        await expectLater(
+          service.requestCall(phone: '+919876543210', consent: true),
+          throwsA(
+            isA<AiCallException>().having(
+              (e) => e.message,
+              'message',
+              contains(offline ? 'USB' : 'Trial number'),
+            ),
+          ),
+        );
+      }
+    },
+  );
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
