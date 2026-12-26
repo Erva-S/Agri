@@ -20,7 +20,7 @@ class SeededOperatorRepository implements OperatorRepository {
   final Directory? photoDirectory;
   File? _photoFile(String path) {
     if (photoDirectory == null ||
-        !RegExp(r'^op-demo-0001/job-[0-9]+/[a-f0-9-]+$').hasMatch(path)) {
+        !RegExp(r'^op-demo-000[12]/job-[0-9]+/[a-f0-9-]+$').hasMatch(path)) {
       return null;
     }
     return File('${photoDirectory!.path}/$path');
@@ -37,7 +37,6 @@ class SeededOperatorRepository implements OperatorRepository {
 
   void _restoreDemoJobs(SharedPreferences storage) {
     for (final job in _jobs.values.toList()) {
-      if (job.operatorId != demoOperatorId) continue;
       final raw = storage.getString('$_prefix${job.id}');
       if (raw == null) continue;
       final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -154,6 +153,7 @@ class SeededOperatorRepository implements OperatorRepository {
 
   static const String demoOperatorId = 'op-demo-0001';
   static const String otherOperatorId = 'op-demo-0002';
+  static const String secondDemoEmail = 'operator2@dhartiagri.local';
   static const String demoEmail = 'operator1@dhartiagri.local';
 
   final Uuid _uuid = const Uuid();
@@ -381,77 +381,7 @@ class SeededOperatorRepository implements OperatorRepository {
       equipment: [tractor1, rotavator1],
     );
 
-    // 5. Completed: Yesterday's verified hourly job
-    final yesterday = today.subtract(const Duration(days: 1));
-    final rev1 = WorkRevision(
-      id: 'rev-seed-1',
-      jobId: 'job-105',
-      revisionVersion: 1,
-      startMeterReading: 1241.0,
-      endMeterReading: 1245.5,
-      meterHours: 4.5,
-      totalDowntimeMinutes: 30,
-      actualAcres: 4.25,
-      workNotes: 'Deep tilling completed cleanly across plot.',
-      completionPhotoPath: 'demo/job-105/completed.jpg',
-      billingUnitSnapshot: 'hourly',
-      submittedAt: yesterday.add(const Duration(hours: 12, minutes: 40)),
-    );
-    _jobs['job-105'] = OperatorJob(
-      id: 'job-105',
-      jobCode: 'JOB-105',
-      operatorId: demoOperatorId,
-      farmerName: 'Kamlesh Patidar',
-      farmerPhone: '+919826022205',
-      village: 'Kheda Kala',
-      fieldName: 'Mango Orchard West',
-      savedAreaAcres: 4.25,
-      crop: 'Soybean',
-      serviceCode: 'ROTAVATOR',
-      serviceName: 'Tractor + Rotavator',
-      serviceNameHi: 'ट्रैक्टर + रोटावेटर',
-      billingUnit: 'hourly',
-      scheduledStart: yesterday.add(const Duration(hours: 8)),
-      scheduledEnd: yesterday.add(const Duration(hours: 12)),
-      status: 'completed',
-      equipment: [tractor1, rotavator1],
-      workLog: WorkLog(
-        startMeterReading: 1241.0,
-        startedAt: yesterday.add(const Duration(hours: 8, minutes: 5)),
-        endMeterReading: 1245.5,
-        endedAt: yesterday.add(const Duration(hours: 12, minutes: 35)),
-        actualAcres: 4.25,
-        workNotes: 'Deep tilling completed cleanly across plot.',
-        completionPhotoPath: 'demo/job-105/completed.jpg',
-        meterHours: 4.5,
-        totalDowntimeMinutes: 30,
-        billingUnitSnapshot: 'hourly',
-        currentRevisionVersion: 1,
-      ),
-      downtimeLogs: [
-        DowntimeLog(
-          id: 'dt-seed-1',
-          jobId: 'job-105',
-          machineId: tractor1.id,
-          reason: 'Refuelling and blade check',
-          durationMinutes: 30,
-          startedAt: yesterday.add(const Duration(hours: 10, minutes: 15)),
-        ),
-      ],
-      revisions: [rev1],
-      confirmations: [
-        ConfirmationRecord(
-          id: 'conf-seed-1',
-          jobId: 'job-105',
-          revisionId: rev1.id,
-          revisionVersion: 1,
-          decision: 'confirmed',
-          confirmedAt: yesterday.add(const Duration(hours: 12, minutes: 45)),
-        ),
-      ],
-    );
-
-    // 6. Another operator's job (never returned to demoOperatorId)
+    // Another operator's job (never returned to demoOperatorId)
     _jobs['job-999'] = OperatorJob(
       id: 'job-999',
       jobCode: 'JOB-999',
@@ -503,11 +433,16 @@ class SeededOperatorRepository implements OperatorRepository {
     if (email.trim().isEmpty || password.trim().isEmpty) {
       throw const OperatorException('Enter both email and password.');
     }
+    final account = email.trim().toLowerCase();
+    if (account != demoEmail && account != secondDemoEmail) {
+      throw const OperatorException('Use one of the two demo operator emails.');
+    }
+    final second = account == secondDemoEmail;
     _currentOperator = OperatorProfile(
-      id: demoOperatorId,
+      id: second ? otherOperatorId : demoOperatorId,
       role: 'operator',
-      fullName: 'Ramesh Yadav',
-      phone: '+919826011101',
+      fullName: second ? 'Suresh Patel' : 'Ramesh Yadav',
+      phone: second ? '+919826011102' : '+919826011101',
       preferredLanguage: 'en',
     );
     return _currentOperator!;
@@ -576,8 +511,16 @@ class SeededOperatorRepository implements OperatorRepository {
     required DateTime startedAt,
     required String clientRequestId,
   }) async {
-    if (_handledRequestIds.contains(clientRequestId)) return;
     final job = _requireOwnedJob(jobId);
+    if (job.workLog != null) return;
+    if (!startMeterReading.isFinite ||
+        startMeterReading < 0 ||
+        startMeterReading >= 100000000 ||
+        _round2(startMeterReading) != startMeterReading) {
+      throw const OperatorException(
+        'Enter a valid meter reading with up to two decimals.',
+      );
+    }
     if (_withAvailability(job).equipment
         .any((m) => m.status == 'unavailable' || m.status == 'maintenance')) {
       throw const OperatorException('Machine unavailable. Contact dispatch.');
@@ -587,7 +530,10 @@ class SeededOperatorRepository implements OperatorRepository {
         'Job cannot be started from status "${job.status}".',
       );
     }
-    final primary = job.primaryMachine;
+    final primary = job.hourMeter;
+    if (primary == null) {
+      throw const OperatorException("No hour meter assigned.");
+    }
     if (primary.meterUnit == 'hours' &&
         startMeterReading < primary.lastMeterReading) {
       throw OperatorException(
@@ -609,6 +555,7 @@ class SeededOperatorRepository implements OperatorRepository {
         status: 'in_progress',
         equipment: updatedEquip,
         workLog: WorkLog(
+          meterMachineId: primary.id,
           startMeterReading: rounded,
           startedAt: startedAt,
           billingUnitSnapshot: job.billingUnit,
@@ -659,6 +606,7 @@ class SeededOperatorRepository implements OperatorRepository {
         workLog: work == null
             ? null
             : WorkLog(
+                meterMachineId: work.meterMachineId,
                 startMeterReading: work.startMeterReading,
                 startedAt: work.startedAt,
                 endMeterReading: work.endMeterReading,

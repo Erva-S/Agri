@@ -51,6 +51,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _loading = true;
@@ -215,7 +216,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     if (!isLive) ...[
                       const SizedBox(height: 14),
                       Text(
-                        'Demo mode active because SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY were not provided. Any non-empty password signs in as Ramesh Yadav.',
+                        s.t(
+                          'Demo accounts: operator1@dhartiagri.local or operator2@dhartiagri.local. Use any non-empty password. Changes stay on this device.',
+                          'डेमो के लिए operator1@dhartiagri.local या operator2@dhartiagri.local और कोई पासवर्ड दर्ज करें। डेटा इसी फ़ोन पर रहेगा।',
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade700,

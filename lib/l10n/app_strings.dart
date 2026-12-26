@@ -110,8 +110,8 @@ class AppStrings {
   String get meterHours => t('Meter Hours', 'मीटर घंटे');
   String get loggedDowntime => t('Logged Downtime', 'दर्ज रुकावट');
   String get billableNote => t(
-    'Approved billable hours are finalized by staff review using the agreed rule.',
-    'स्वीकृत बिल योग्य घंटे स्टाफ समीक्षा और तय नियम से अंतिम किए जाएंगे।',
+    'Elapsed time includes pauses. Staff review billable hours separately.',
+    'कुल समय में काम रुकने का समय भी शामिल है। बिल के घंटे स्टाफ अलग से जाँचता है।',
   );
   String get breakdownReportedBanner => t(
     'Breakdown reported. Waiting for staff clearance or reassignment.',
