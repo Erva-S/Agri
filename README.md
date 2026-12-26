@@ -3,10 +3,10 @@
 | Path | Owner and purpose |
 | --- | --- |
 | [web/](web/README.md) | Web developer. Static HTML, CSS and browser JavaScript |
-| mobile/ | Mobile developer. Add the app, its manifest, lockfiles and build settings here |
+| [mobile/](mobile/README.md) | Mobile developer. Standalone Flutter Android app (Farmer + Operator) |
 | [backend/](backend/README.md) | Shared Express server, registration storage and voice integrations |
 | [docs/](docs/DEVELOPMENT.md) | Shared development workflow and [API contract](docs/API.md) |
-| .gitignore | Shared exclusions for secrets, local data and generated output |
+| [supabase/](supabase/) | Authoritative database migrations and evaluation seed scripts |
 
 ## Run the website
 
@@ -24,7 +24,7 @@ Open http://127.0.0.1:3000. On later starts, run just the last command from web/
 ## Working together
 
 - Start each task from the agreed current base branch. Use separate feature branches for web and mobile work.
-- Keep app dependencies, lockfiles, tests and build output in the owning folder. The mobile developer can remove mobile/.gitkeep once the first mobile files are tracked.
+- Keep app dependencies, lockfiles, tests and build output in the owning folder (`mobile/` or `backend/`).
 - Stage only the files for your task. Review the staged diff before opening a pull request.
 - Coordinate backend and API changes with both developers. Keep compatible API changes in a separate review and update docs/API.md with the change.
 - Put app-specific instructions in the owning directory. Coordinate root README and ignore-rule edits.
