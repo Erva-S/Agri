@@ -1,5 +1,5 @@
 # Run from the project root alongside the existing local OpenWA worker.
-param([switch]$ConfigureOnly)
+param([switch]$ConfigureOnly, [switch]$WithWeb)
 $ErrorActionPreference = 'Continue'
 $vars = @{}
 supabase.cmd status -o env 2>$null | ForEach-Object {
@@ -12,11 +12,17 @@ $sessions = Invoke-RestMethod 'http://127.0.0.1:2785/api/sessions' -Headers @{'X
 $session = $sessions | Where-Object name -eq 'dharti-test' | Select-Object -First 1
 if (!$session.id) { throw 'Missing dharti-test session' }
 if (!(Invoke-RestMethod 'http://127.0.0.1:3100/api/health').ok) { throw 'Start the WhatsApp worker first' }
-$env:REGISTRATION_STORE = 'mobile'
+if ($WithWeb) {
+  $env:REGISTRATION_STORE = 'supabase'
+  $env:MOBILE_SUPABASE_URL = $vars.API_URL
+  $env:MOBILE_SUPABASE_SERVICE_ROLE_KEY = $vars.SERVICE_ROLE_KEY
+} else {
+  $env:REGISTRATION_STORE = 'mobile'
+  $env:SUPABASE_URL = $vars.API_URL
+  $env:SUPABASE_SERVICE_ROLE_KEY = $vars.SERVICE_ROLE_KEY
+}
 $env:OPENWA_QUEUE_ONLY = 'true'
 $env:OPENWA_SESSION_ID = $session.id
-$env:SUPABASE_URL = $vars.API_URL
-$env:SUPABASE_SERVICE_ROLE_KEY = $vars.SERVICE_ROLE_KEY
 $env:PORT = '3000'
 $env:WEBHOOK_PORT = '3001'
 if (!$ConfigureOnly) { node backend/server.js }

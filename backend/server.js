@@ -26,9 +26,15 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   const registrations=new Map()
   if(env.REGISTRATION_STORE && !['sqlite','supabase','mobile'].includes(env.REGISTRATION_STORE))
     throw Error('Invalid REGISTRATION_STORE')
-  const mobileMode=env.REGISTRATION_STORE==='mobile' || env.OPENWA_QUEUE_ONLY==='true'
-  db ||= mobileMode ? require('./mobile/registrations')(env) : require('./registrations')()
-  const cloud=!mobileMode && env.REGISTRATION_STORE==='supabase'
+  const cloud=env.REGISTRATION_STORE==='supabase'
+  const mobileOnly=!cloud && (env.REGISTRATION_STORE==='mobile' || env.OPENWA_QUEUE_ONLY==='true')
+  db ||= mobileOnly ? require('./mobile/registrations')(env) : require('./registrations')()
+  // Web uses its own database and cookie sessions. Never point it at mobile tables.
+  const mobileDb=mobileOnly ? db : services.mobileDb || (env.MOBILE_SUPABASE_URL &&
+    require('./mobile/registrations')({
+      SUPABASE_URL:env.MOBILE_SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY:env.MOBILE_SUPABASE_SERVICE_ROLE_KEY,
+    }))
   const store=cloud && (services.store || require('./supabase')(env))
   const auth=cloud && require('./farmer-auth')(app,store,env)
   const wa=services.wa || require('./openwa')(env)
@@ -39,7 +45,7 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   const respond=createConversation(env.SARVAM_API_KEY, understand,(id,name,village,locale,consent)=>{
     const entry=registrations.get(id)
     if(!entry) throw Error('Registration session expired')
-    if(mobile) return mobile.save(id,entry,name,village,locale)
+    if(entry.mobile) return mobile.save(id,entry,name,village,locale)
     if(cloud) jobs.confirm(id,entry.phone,name,village,locale,consent)
     else db.save(id,entry.phone,name,village,locale,entry.last4)
   })
@@ -53,7 +59,7 @@ function createApp(env = process.env, connect = twilio, understand, db, services
 
   // Only this sub-app is exposed by the development tunnel.
   app.webhooks = express()
-  const mobile=mobileMode && require('./mobile/api')(app,env,db,valid,origin)
+  const mobile=mobileDb && require('./mobile/api')(app,env,mobileDb,valid,origin)
   // A stale Quick Tunnel can still resolve but point at a different process.
   const instanceId=randomBytes(16).toString('hex')
   app.webhooks.post('/api/voice-health',(req,res)=>{
@@ -97,13 +103,14 @@ function createApp(env = process.env, connect = twilio, understand, db, services
       return
     }
     let initial=req.path==='/api/voice'
-    if(cloud){
+    const webCall=cloud && !registrations.get(id)?.mobile
+    if(webCall){
       const result=auth.verify(req.body,initial,origin,session)
       if(result==='verified') initial=true
       else if(result) return res.type('text/xml').send(result)
     }
     let profile
-    if(cloud && initial){
+    if(webCall && initial){
       let phone=registrations.get(id)?.phone
       if(!phone && signature && req.body.Direction==='inbound'){
         phone=req.body.From
@@ -145,13 +152,15 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   }), express.json({limit:'2kb'}), async (req,res)=>{
     const {phone:to,consent,aadhaarLast4=''} = req.body || {}
     const fail = (status,error)=>res.status(status).json({error})
-    if(req.body?.mobileSignIn && !mobile)
+    const mobileCall=mobileOnly || req.body?.mobileSignIn===true
+    if(mobileCall && req.body?.signIn) return fail(400,'Choose one sign-in method.')
+    if(mobileCall && !mobile)
       return fail(503,'This server does not have mobile sign-in enabled. Check the backend configuration.')
     if(req.body?.signIn && (!cloud || !['manual','voice'].includes(req.body.signIn)))
       return fail(400,'Farmer sign-in requires the Supabase backend.')
     if (!valid(to)) return fail(400,'Enter a valid phone number with country code.')
     if (consent !== true) return fail(400,'Please agree to receive the automated call.')
-    if(cloud && aadhaarLast4) return fail(400,'Refresh the page. Supabase registration does not collect Aadhaar digits.')
+    if(cloud && !mobileCall && aadhaarLast4) return fail(400,'Refresh the page. Supabase registration does not collect Aadhaar digits.')
     if(typeof aadhaarLast4!=='string' || (aadhaarLast4!=='' && !/^\d{4}$/.test(aadhaarLast4)))
       return fail(400,'Enter only the last four digits or leave the field blank.')
     if (!sid || !token || !valid(from) || !['trial','paid'].includes(mode)
@@ -169,11 +178,11 @@ function createApp(env = process.env, connect = twilio, understand, db, services
     try {
       // Twilio defaults to POST. Trial accounts restrict explicit parameters.
       const options = {from,to,url:origin + '/api/voice'}
-      const whatsappConsent=!!app.whatsapp && req.body.whatsappConsent===true
+      const whatsappConsent=mobileCall && !!app.whatsapp && req.body.whatsappConsent===true
       if(whatsappConsent) Object.assign(options,{
         statusCallback:origin+'/api/call/ended',statusCallbackEvent:['completed'],statusCallbackMethod:'POST'
       })
-      if(cloud) options.statusCallback=origin+'/api/call-status'
+      if(cloud && !mobileCall) options.statusCallback=origin+'/api/call-status'
       // The trial proxy can omit X-Twilio-Signature. Bind a random callback secret
       // to the CallSid returned by the authenticated outbound request.
       const session = mode==='trial' ? randomBytes(32).toString('hex') : null
@@ -181,8 +190,8 @@ function createApp(env = process.env, connect = twilio, understand, db, services
       if (mode==='paid') options.method='POST'
       const call = await connect(sid,token,{timeout:15000}).calls.create(options)
       if(!call.sid) return fail(502,'Twilio did not confirm the call. Wait before retrying.')
-      registrations.set(call.sid,{phone:to,last4:aadhaarLast4 || null,whatsappConsent})
-      const loginToken=mobile ? mobile.start(call.sid) : undefined
+      registrations.set(call.sid,{phone:to,last4:aadhaarLast4 || null,whatsappConsent,mobile:mobileCall})
+      const loginToken=mobileCall ? mobile.start(call.sid) : undefined
       setTimeout(()=>registrations.delete(call.sid),12*60*1000).unref()
       if (session && call.sid) {
         trialSessions.set(call.sid,session)

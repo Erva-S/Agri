@@ -7,6 +7,7 @@ import '../repositories/operator_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tractor_logo.dart';
 
+/// Operator sign-in using staff-issued Operator ID and password.
 class SignInScreen extends StatefulWidget {
   final OperatorRepository repository;
   final ValueChanged<OperatorProfile> onSignedIn;

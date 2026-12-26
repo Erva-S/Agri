@@ -17,8 +17,9 @@ import 'screens/profile_screen.dart';
 import 'screens/rental/rental_home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/start_screen.dart';
-import 'services/ai_call_auth_service.dart';
+import 'services/biometric_auth_service.dart';
 import 'services/draft_store.dart';
+import 'services/farmer_api_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -61,14 +62,16 @@ class DhartiApp extends StatefulWidget {
   final OperatorRepository repository;
   final DraftStore draftStore;
   final Locale initialLocale;
-  final AiCallAuthService? aiCallService;
+  final FarmerApiService? farmerApiService;
+  final BiometricAuthService? biometricService;
 
   const DhartiApp({
     super.key,
     required this.repository,
     required this.draftStore,
     this.initialLocale = const Locale('en'),
-    this.aiCallService,
+    this.farmerApiService,
+    this.biometricService,
   });
 
   @override
@@ -184,7 +187,8 @@ class _DhartiAppState extends State<DhartiApp> {
                 onToggleLanguage: _toggleLanguage,
               ),
               _EntryFlow.farmerSignIn => FarmerSignInScreen(
-                aiCallService: widget.aiCallService,
+                farmerApiService: widget.farmerApiService,
+                biometricService: widget.biometricService,
                 onSignedIn: _onFarmerSignedIn,
                 onBack: () => setState(() => _flow = _EntryFlow.start),
                 onToggleLanguage: _toggleLanguage,
@@ -202,7 +206,7 @@ class _DhartiAppState extends State<DhartiApp> {
                 isHindi: _locale.languageCode == 'hi',
                 onToggleLanguage: _toggleLanguage,
                 farmerSession: _farmerSession,
-                aiCallService: widget.aiCallService,
+                farmerApiService: widget.farmerApiService,
                 onSignOut: _signOutFarmer,
                 onOpenOperatorMode: () => setState(() {
                   _flow = _operatorProfile != null

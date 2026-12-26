@@ -24,6 +24,14 @@ abstract class OperatorRepository {
     required String password,
   });
 
+  /// Returns the current backend-issued credential (e.g. Supabase refresh
+  /// token) to be bound inside biometric-protected secure storage.
+  Future<String?> exportBiometricCredential();
+
+  /// Restores and validates an operator session from a biometric-unlocked
+  /// credential. Must verify role and active status with the backend.
+  Future<OperatorProfile> restoreBiometricCredential(String credential);
+
   Future<void> signOut();
 
   Future<List<OperatorJob>> fetchJobs();

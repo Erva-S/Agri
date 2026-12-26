@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
-import '../../services/ai_call_auth_service.dart';
+import '../../services/farmer_api_service.dart';
 import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/equipment_photo.dart';
@@ -15,14 +15,14 @@ class EquipmentDetailsScreen extends StatefulWidget {
   final RentalEquipment equipment;
   final bool isHindi;
   final FarmerSession? farmerSession;
-  final AiCallAuthService? aiCallService;
+  final FarmerApiService? farmerApiService;
 
   const EquipmentDetailsScreen({
     super.key,
     required this.equipment,
     required this.isHindi,
     this.farmerSession,
-    this.aiCallService,
+    this.farmerApiService,
   });
 
   @override
@@ -386,7 +386,7 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                             equipment: eq,
                             isHindi: h,
                             farmerSession: widget.farmerSession,
-                            aiCallService: widget.aiCallService,
+                            farmerApiService: widget.farmerApiService,
                           ),
                         ),
                       );
