@@ -430,12 +430,16 @@ class SeededOperatorRepository implements OperatorRepository {
     required String password,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (email.trim().isEmpty || password.trim().isEmpty) {
-      throw const OperatorException('Enter both email and password.');
+    if (email.trim().isEmpty || password.isEmpty) {
+      throw const OperatorException('Enter both operator ID and password.');
     }
-    final account = email.trim().toLowerCase();
+    final raw = email.trim().toLowerCase();
+    final account = raw.contains('@') ? raw : '$raw@dhartiagri.local';
     if (account != demoEmail && account != secondDemoEmail) {
-      throw const OperatorException('Use one of the two demo operator emails.');
+      throw const OperatorException('Invalid operator ID or password.');
+    }
+    if (password != 'demo1234') {
+      throw const OperatorException('Invalid operator ID or password.');
     }
     final second = account == secondDemoEmail;
     _currentOperator = OperatorProfile(

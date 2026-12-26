@@ -23,7 +23,7 @@ void main() {
         );
         await repo.signIn(
           email: SeededOperatorRepository.demoEmail,
-          password: 'demo',
+          password: 'demo1234',
         );
         return repo;
       }

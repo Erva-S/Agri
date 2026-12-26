@@ -1,4 +1,4 @@
-﻿const test=require('node:test')
+const test=require('node:test')
 const assert=require('node:assert/strict')
 const createApp=require('./server')
 const twilio=require('twilio')
@@ -28,7 +28,10 @@ for(const mode of ['trial','paid']) test(mode,async t=>{
     headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,consent,aadhaarLast4:'0123'})})
   assert.equal((await post('123')).status,400)
   assert.equal((await post(phone,false)).status,400)
-  assert.deepEqual(await (await post(phone)).json(),{sid:'mock',status:'queued'})
+  const callPayload = await (await post(phone)).json()
+  assert.equal(callPayload.sid,'mock')
+  assert.equal(callPayload.status,'queued')
+  assert.match(callPayload.loginToken,/^[a-f0-9]{64}$/)
   const voiceUrl=new URL(requests[0].url)
   assert.equal(voiceUrl.origin+voiceUrl.pathname,origin+'/api/voice')
   assert.equal(voiceUrl.searchParams.has('session'),mode==='trial')
@@ -151,4 +154,73 @@ test('trial rejection with code zero is surfaced without leaking details',async 
   const {error}=await r.json()
   assert.match(error,/trial account/)
   assert.doesNotMatch(error,/secret/)
+})
+
+test('loginToken status transitions: pending -> verified, wrong token, and expiry',async t=>{
+  const phone='+919876543210'
+  const db=require('./registrations')(':memory:')
+  t.after(()=>db.close())
+  const app=createApp({
+    PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
+    LOGIN_TOKEN_TTL_MS:'60000'
+  },()=>({calls:{create:async()=>({sid:'CA_STATUS_1',status:'queued'})}}),
+  async(_m,field,text,lang)=>({value:text,reply:lang.confirm[field==='name'?0:1]}),db)
+  const server=app.listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await require('node:events').once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port
+
+  const callRes=await fetch(url+'/api/call',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone,consent:true,aadhaarLast4:'4321'})})
+  assert.equal(callRes.status,202)
+  const {loginToken}=await callRes.json()
+  assert.match(loginToken,/^[a-f0-9]{64}$/)
+
+  // Wrong or missing token returns expired (CallSid alone cannot be used)
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':'wrong'}})).json(),{status:'expired'})
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':'CA_STATUS_1'}})).json(),{status:'expired'})
+  assert.deepEqual(await (await fetch(url+'/api/call/status')).json(),{status:'expired'})
+
+  // Valid token starts as pending
+  assert.deepEqual(await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json(),{status:'pending'})
+
+  // Drive voice webhook through to save
+  const tunnel=app.webhooks.listen(0,'127.0.0.1')
+  t.after(()=>tunnel.close())
+  await require('node:events').once(tunnel,'listening')
+  const hookBase='http://127.0.0.1:'+tunnel.address().port
+  const sendHook=async(p,params)=>{
+    const body={AccountSid:'mock',CallSid:'CA_STATUS_1',...params}
+    const sig=twilio.getExpectedTwilioSignature('mock',origin+p,body)
+    const r=await fetch(hookBase+p,{method:'POST',body:new URLSearchParams(body),headers:{'X-Twilio-Signature':sig}})
+    assert.equal(r.status,200)
+  }
+  await sendHook('/api/voice',{})
+  await sendHook('/api/handle-keypress?turn=1',{Digits:'1'})
+  await sendHook('/api/handle-keypress?turn=2',{SpeechResult:'Kiran Patel'})
+  await sendHook('/api/handle-keypress?turn=3',{Digits:'1'})
+  await sendHook('/api/handle-keypress?turn=4',{SpeechResult:'Anand'})
+  await sendHook('/api/handle-keypress?turn=5',{Digits:'1'})
+
+  assert.deepEqual(
+    await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json(),
+    {status:'verified',name:'Kiran Patel',village:'Anand',language:'en-IN',phone}
+  )
+
+  // Expiry check with short TTL
+  const expApp=createApp({
+    PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
+    LOGIN_TOKEN_TTL_MS:'30'
+  },()=>({calls:{create:async()=>({sid:'CA_EXP_1',status:'queued'})}}),undefined,db)
+  const expServer=expApp.listen(0,'127.0.0.1')
+  t.after(()=>expServer.close())
+  await require('node:events').once(expServer,'listening')
+  const expUrl='http://127.0.0.1:'+expServer.address().port
+  const expCall=await fetch(expUrl+'/api/call',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({phone,consent:true})})
+  const {loginToken:expToken}=await expCall.json()
+  await new Promise(r=>setTimeout(r,60))
+  assert.deepEqual(await (await fetch(expUrl+'/api/call/status',{headers:{'x-login-token':expToken}})).json(),{status:'expired'})
 })

@@ -1,21 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/operator_models.dart';
 import '../repositories/operator_repository.dart';
-import '../repositories/seeded_operator_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/tractor_logo.dart';
 
 class SignInScreen extends StatefulWidget {
   final OperatorRepository repository;
   final ValueChanged<OperatorProfile> onSignedIn;
   final VoidCallback onToggleLanguage;
+  final VoidCallback? onBack;
 
   const SignInScreen({
     super.key,
     required this.repository,
     required this.onSignedIn,
     required this.onToggleLanguage,
+    this.onBack,
   });
 
   @override
@@ -24,24 +27,11 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _emailCtrl;
-  late final TextEditingController _passwordCtrl;
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
   bool _loading = false;
   bool _obscure = true;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _emailCtrl = TextEditingController(
-      text: widget.repository.isLiveBackend
-          ? ''
-          : SeededOperatorRepository.demoEmail,
-    );
-    _passwordCtrl = TextEditingController(
-      text: widget.repository.isLiveBackend ? '' : 'demo1234',
-    );
-  }
 
   @override
   void dispose() {
@@ -75,7 +65,6 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final isLive = widget.repository.isLiveBackend;
 
     return Scaffold(
       body: SafeArea(
@@ -89,29 +78,40 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (widget.onBack != null)
+                          IconButton(
+                            icon: const Icon(LucideIcons.arrowLeft),
+                            onPressed: widget.onBack,
+                          )
+                        else
+                          const SizedBox(width: 48),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          onPressed: widget.onToggleLanguage,
+                          icon: const Icon(Icons.translate, size: 18),
+                          label: Text(s.isHindi ? 'English' : 'हिन्दी'),
                         ),
-                        onPressed: widget.onToggleLanguage,
-                        icon: const Icon(Icons.translate, size: 18),
-                        label: Text(s.isHindi ? 'English' : 'हिन्दी'),
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                       decoration: BoxDecoration(
                         color: AppTheme.primaryGreen,
                         borderRadius: BorderRadius.circular(18),
                       ),
-                      child: const Icon(
-                        Icons.agriculture,
-                        size: 48,
-                        color: Colors.white,
+                      child: const Center(
+                        child: TractorLogo(
+                          size: 56,
+                          color: Colors.white,
+                          accentColor: AppTheme.primaryGreen,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -132,22 +132,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         color: AppTheme.textSecondary,
                       ),
                       textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Chip(
-                        avatar: Icon(
-                          isLive ? Icons.cloud_done : Icons.science_outlined,
-                          size: 16,
-                          color: isLive
-                              ? AppTheme.primaryGreen
-                              : AppTheme.accentAmber,
-                        ),
-                        label: Text(isLive ? s.liveModeBadge : s.demoModeBadge),
-                        backgroundColor: isLive
-                            ? const Color(0xFFECFDF5)
-                            : const Color(0xFFFFFBEB),
-                      ),
                     ),
                     const SizedBox(height: 20),
                     if (_error != null) ...[
@@ -173,11 +157,12 @@ class _SignInScreenState extends State<SignInScreen> {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        labelText: s.email,
-                        prefixIcon: const Icon(Icons.email_outlined),
+                        labelText: s.t('Operator ID', 'ऑपरेटर आईडी'),
+                        hintText: 'operator1',
+                        prefixIcon: const Icon(Icons.badge_outlined),
                       ),
                       validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Enter email'
+                          ? 'Enter operator ID'
                           : null,
                     ),
                     const SizedBox(height: 14),
@@ -213,20 +198,6 @@ class _SignInScreenState extends State<SignInScreen> {
                             )
                           : Text(s.signIn),
                     ),
-                    if (!isLive) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        s.t(
-                          'Demo accounts: operator1@dhartiagri.local or operator2@dhartiagri.local. Use any non-empty password. Changes stay on this device.',
-                          'डेमो के लिए operator1@dhartiagri.local या operator2@dhartiagri.local और कोई पासवर्ड दर्ज करें। डेटा इसी फ़ोन पर रहेगा।',
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade700,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
                   ],
                 ),
               ),

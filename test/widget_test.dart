@@ -66,6 +66,8 @@ void main() {
       }
 
       await launch();
+      await tester.enterText(find.byType(TextFormField).first, 'operator1');
+      await tester.enterText(find.byType(TextFormField).last, 'demo1234');
       await tap('Sign In');
       expect(find.textContaining('JOB-999'), findsNothing);
       await tap('Tractor + Rotavator');
@@ -91,6 +93,8 @@ void main() {
       await prefs.reload();
       repository = SeededOperatorRepository(storage: prefs);
       await launch();
+      await tester.enterText(find.byType(TextFormField).first, 'operator1');
+      await tester.enterText(find.byType(TextFormField).last, 'demo1234');
       await tap('Sign In');
       await tap('Tractor + Rotavator');
       expect(find.text('In Progress'), findsOneWidget);

@@ -70,8 +70,10 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String password,
   }) async {
     try {
+      final raw = email.trim();
+      final resolvedEmail = raw.contains('@') ? raw : '$raw@dhartiagri.local';
       final res = await _client.auth.signInWithPassword(
-        email: email.trim(),
+        email: resolvedEmail,
         password: password,
       );
       if (res.user == null) {

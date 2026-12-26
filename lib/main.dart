@@ -10,11 +10,14 @@ import 'repositories/operator_repository.dart';
 import 'repositories/seeded_operator_repository.dart';
 import 'repositories/supabase_operator_repository.dart';
 import 'screens/earnings_screen.dart';
+import 'screens/farmer_sign_in_screen.dart';
 import 'screens/jobs_screen.dart';
 import 'screens/operator_home_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/rental/rental_home_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'screens/start_screen.dart';
+import 'services/ai_call_auth_service.dart';
 import 'services/draft_store.dart';
 import 'theme/app_theme.dart';
 
@@ -36,7 +39,7 @@ Future<void> main() async {
   }
 
   runApp(
-    DhartiOperatorApp(
+    DhartiApp(
       repository: repository,
       draftStore: draftStore,
       initialLocale: Locale(initialLang),
@@ -44,7 +47,184 @@ Future<void> main() async {
   );
 }
 
-/// Main Dharti Rental UI (Farmer Equipment Rental + Operator Module switch).
+enum _EntryFlow {
+  start,
+  farmerSignIn,
+  operatorSignIn,
+  farmerHome,
+  operatorHome,
+}
+
+/// Root application coordinator starting on Farmer vs Operator selection
+/// (or restoring a persisted Farmer/Operator session).
+class DhartiApp extends StatefulWidget {
+  final OperatorRepository repository;
+  final DraftStore draftStore;
+  final Locale initialLocale;
+  final AiCallAuthService? aiCallService;
+
+  const DhartiApp({
+    super.key,
+    required this.repository,
+    required this.draftStore,
+    this.initialLocale = const Locale('en'),
+    this.aiCallService,
+  });
+
+  @override
+  State<DhartiApp> createState() => _DhartiAppState();
+}
+
+class _DhartiAppState extends State<DhartiApp> {
+  late Locale _locale;
+  _EntryFlow _flow = _EntryFlow.start;
+  bool _loading = true;
+  FarmerSession? _farmerSession;
+  OperatorProfile? _operatorProfile;
+
+  @override
+  void initState() {
+    super.initState();
+    _locale = widget.initialLocale;
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final farmer = await widget.draftStore.loadFarmerSession();
+      if (farmer != null && mounted) {
+        setState(() {
+          _farmerSession = farmer;
+          _locale = Locale(farmer.language == 'hi' ? 'hi' : 'en');
+          _flow = _EntryFlow.farmerHome;
+          _loading = false;
+        });
+        return;
+      }
+      final op = await widget.repository.currentOperator();
+      if (op != null && mounted) {
+        setState(() {
+          _operatorProfile = op;
+          if (op.preferredLanguage == 'en' || op.preferredLanguage == 'hi') {
+            _locale = Locale(op.preferredLanguage);
+          }
+          _flow = _EntryFlow.operatorHome;
+        });
+      }
+    } catch (_) {
+      // Fall back to start screen.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleLanguage() async {
+    final next = _locale.languageCode == 'en' ? 'hi' : 'en';
+    setState(() => _locale = Locale(next));
+    await widget.draftStore.saveLanguage(next);
+    if (_operatorProfile != null) {
+      try {
+        await widget.repository.updateLanguagePreference(next);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _onFarmerSignedIn(FarmerSession session) async {
+    await widget.draftStore.saveFarmerSession(session);
+    if (!mounted) return;
+    setState(() {
+      _farmerSession = session;
+      _locale = Locale(session.language == 'hi' ? 'hi' : 'en');
+      _flow = _EntryFlow.farmerHome;
+    });
+  }
+
+  Future<void> _signOutFarmer() async {
+    await widget.draftStore.clearFarmerSession();
+    if (!mounted) return;
+    setState(() {
+      _farmerSession = null;
+      _flow = _EntryFlow.start;
+    });
+  }
+
+  Future<void> _signOutOperator() async {
+    await widget.repository.signOut();
+    if (!mounted) return;
+    setState(() {
+      _operatorProfile = null;
+      _flow = _EntryFlow.start;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Dharti Rental',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      locale: _locale,
+      supportedLocales: const [Locale('en'), Locale('hi')],
+      localizationsDelegates: const [
+        AppStrings.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) =>
+          MobileFirstShell(child: child ?? const SizedBox.shrink()),
+      home: _loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : switch (_flow) {
+              _EntryFlow.start => StartScreen(
+                onSelectFarmer: () =>
+                    setState(() => _flow = _EntryFlow.farmerSignIn),
+                onSelectOperator: () =>
+                    setState(() => _flow = _EntryFlow.operatorSignIn),
+                onToggleLanguage: _toggleLanguage,
+              ),
+              _EntryFlow.farmerSignIn => FarmerSignInScreen(
+                aiCallService: widget.aiCallService,
+                onSignedIn: _onFarmerSignedIn,
+                onBack: () => setState(() => _flow = _EntryFlow.start),
+                onToggleLanguage: _toggleLanguage,
+              ),
+              _EntryFlow.operatorSignIn => SignInScreen(
+                repository: widget.repository,
+                onSignedIn: (p) => setState(() {
+                  _operatorProfile = p;
+                  _flow = _EntryFlow.operatorHome;
+                }),
+                onBack: () => setState(() => _flow = _EntryFlow.start),
+                onToggleLanguage: _toggleLanguage,
+              ),
+              _EntryFlow.farmerHome => RentalHomeScreen(
+                isHindi: _locale.languageCode == 'hi',
+                onToggleLanguage: _toggleLanguage,
+                farmerSession: _farmerSession,
+                onSignOut: _signOutFarmer,
+                onOpenOperatorMode: () => setState(() {
+                  _flow = _operatorProfile != null
+                      ? _EntryFlow.operatorHome
+                      : _EntryFlow.operatorSignIn;
+                }),
+              ),
+              _EntryFlow.operatorHome => _HomeShell(
+                profile: _operatorProfile!,
+                repository: widget.repository,
+                draftStore: widget.draftStore,
+                onToggleLanguage: _toggleLanguage,
+                onSignOut: _signOutOperator,
+                onExitToRental: _farmerSession != null
+                    ? () => setState(() => _flow = _EntryFlow.farmerHome)
+                    : null,
+              ),
+            },
+    );
+  }
+}
+
+/// Preserved entry point for existing Farmer Rental UI widget tests.
 class DhartiRentalApp extends StatefulWidget {
   final OperatorRepository repository;
   final DraftStore draftStore;
@@ -111,6 +291,7 @@ class _DhartiRentalAppState extends State<DhartiRentalApp> {
   }
 }
 
+/// Preserved entry point for existing Operator Module tests.
 class DhartiOperatorApp extends StatefulWidget {
   final OperatorRepository repository;
   final DraftStore draftStore;
@@ -167,9 +348,7 @@ class _DhartiOperatorAppState extends State<DhartiOperatorApp> {
     if (_profile != null) {
       try {
         await widget.repository.updateLanguagePreference(next);
-      } catch (_) {
-        // Local preference is already saved.
-      }
+      } catch (_) {}
     }
   }
 
@@ -201,6 +380,7 @@ class _DhartiOperatorAppState extends State<DhartiOperatorApp> {
               repository: widget.repository,
               onSignedIn: (p) => setState(() => _profile = p),
               onToggleLanguage: _toggleLanguage,
+              onBack: widget.onExitToRental,
             )
           : _HomeShell(
               profile: _profile!,
