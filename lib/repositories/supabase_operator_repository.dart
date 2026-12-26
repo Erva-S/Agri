@@ -96,6 +96,43 @@ class SupabaseOperatorRepository implements OperatorRepository {
   }
 
   @override
+  Future<String?> exportBiometricCredential() async =>
+      _client.auth.currentSession?.refreshToken;
+
+  @override
+  Future<OperatorProfile> restoreBiometricCredential(String credential) async {
+    final token = credential.trim();
+    if (token.isEmpty) {
+      throw const OperatorException(
+        'Stored credential expired or revoked. Please re-enroll this device.',
+        isPermissionDenied: true,
+      );
+    }
+    try {
+      final res = await _client.auth.setSession(token);
+      if (res.user == null || res.session == null) {
+        throw const OperatorException(
+          'Session expired or revoked. Please re-enroll this device.',
+          isPermissionDenied: true,
+        );
+      }
+      final profile = await currentOperator();
+      if (profile == null) {
+        await _client.auth.signOut();
+        throw const OperatorException(
+          'Access denied: account is not an active operator.',
+          isPermissionDenied: true,
+        );
+      }
+      return profile;
+    } on AuthException catch (e) {
+      throw OperatorException(e.message, isPermissionDenied: true);
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     await _client.auth.signOut();
   }

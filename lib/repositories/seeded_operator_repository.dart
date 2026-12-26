@@ -453,6 +453,34 @@ class SeededOperatorRepository implements OperatorRepository {
   }
 
   @override
+  Future<String?> exportBiometricCredential() async {
+    final op = _currentOperator;
+    if (op == null) return null;
+    return 'demo-op:${op.id}';
+  }
+
+  @override
+  Future<OperatorProfile> restoreBiometricCredential(String credential) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (credential == 'demo-op:$demoOperatorId' ||
+        credential == 'demo-op:$otherOperatorId') {
+      final second = credential == 'demo-op:$otherOperatorId';
+      _currentOperator = OperatorProfile(
+        id: second ? otherOperatorId : demoOperatorId,
+        role: 'operator',
+        fullName: second ? 'Suresh Patel' : 'Ramesh Yadav',
+        phone: second ? '+919826011102' : '+919826011101',
+        preferredLanguage: 'en',
+      );
+      return _currentOperator!;
+    }
+    throw const OperatorException(
+      'Stored credential expired or revoked. Please re-enroll this device.',
+      isPermissionDenied: true,
+    );
+  }
+
+  @override
   Future<void> signOut() async {
     _currentOperator = null;
   }

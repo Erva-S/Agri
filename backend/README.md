@@ -2,6 +2,8 @@
 
 ## Android AI Call Sign In
 
+To serve both clients, keep the web project's SUPABASE_URL and server key in backend/.env.local. Set REGISTRATION_STORE=supabase and supply MOBILE_SUPABASE_URL and MOBILE_SUPABASE_SERVICE_ROLE_KEY for the separate Flutter schema. With the local mobile stack and worker already running, use the PowerShell setup below with `-WithWeb -ConfigureOnly`. Start a fresh PowerShell session so previously exported mobile credentials do not mask web settings. Run `npm.cmd --prefix backend run check:supabase` before starting. The web form requests a cookie and the updated Flutter client sends mobileSignIn=true for a login token.
+
 Use Node 24. Flutter uses the mobile session and booking tables and the bearer login flow in `mobile/`. The web portal uses its own cookie flow. Keep their settings separate. For the current local stack with the separate WhatsApp worker already running on 3100, run these PowerShell commands from the project root after stopping any previous call server on 3000/3001.
 
 ```powershell

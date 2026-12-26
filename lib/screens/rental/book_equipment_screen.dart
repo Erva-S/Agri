@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
-import '../../services/ai_call_auth_service.dart';
+import '../../services/farmer_api_service.dart';
 import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/equipment_photo.dart';
@@ -16,14 +16,14 @@ class BookEquipmentScreen extends StatefulWidget {
   final RentalEquipment equipment;
   final bool isHindi;
   final FarmerSession? farmerSession;
-  final AiCallAuthService? aiCallService;
+  final FarmerApiService? farmerApiService;
 
   const BookEquipmentScreen({
     super.key,
     required this.equipment,
     required this.isHindi,
     this.farmerSession,
-    this.aiCallService,
+    this.farmerApiService,
   });
 
   @override
@@ -32,7 +32,7 @@ class BookEquipmentScreen extends StatefulWidget {
 
 class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final AiCallAuthService _service;
+  late final FarmerApiService _service;
 
   DateTime _startDate = DateTime(2026, 10, 12);
   DateTime _endDate = DateTime(2026, 10, 14);
@@ -59,7 +59,7 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.aiCallService ?? AiCallAuthService();
+    _service = widget.farmerApiService ?? FarmerApiService();
     _villageCtrl.text = widget.farmerSession?.village ?? '';
     _loadSavedFields();
   }
@@ -142,7 +142,7 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
         );
         bookingId = created.bookingCode;
         locationLabel = '${created.fieldName}, ${created.village}';
-      } on AiCallException catch (e) {
+      } on FarmerApiException catch (e) {
         if (mounted) {
           setState(() {
             _submitting = false;

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
-import '../../services/ai_call_auth_service.dart';
+import '../../services/farmer_api_service.dart';
 import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/category_chip.dart';
@@ -18,7 +18,7 @@ class RentalHomeScreen extends StatefulWidget {
   final VoidCallback? onOpenOperatorMode;
   final FarmerSession? farmerSession;
   final VoidCallback? onSignOut;
-  final AiCallAuthService? aiCallService;
+  final FarmerApiService? farmerApiService;
 
   const RentalHomeScreen({
     super.key,
@@ -27,7 +27,7 @@ class RentalHomeScreen extends StatefulWidget {
     this.onOpenOperatorMode,
     this.farmerSession,
     this.onSignOut,
-    this.aiCallService,
+    this.farmerApiService,
   });
 
   @override
@@ -41,7 +41,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   int _offerIndex = 0;
   String? _selectedCategory;
   String _searchQuery = '';
-  late final AiCallAuthService _aiService;
+  late final FarmerApiService _apiService;
   List<FarmerBookingModel> _remoteBookings = const [];
   bool _loadingBookings = false;
   String? _bookingsError;
@@ -49,7 +49,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _aiService = widget.aiCallService ?? AiCallAuthService();
+    _apiService = widget.farmerApiService ?? FarmerApiService();
     if (widget.farmerSession?.sessionToken != null) {
       _loadBookings();
     }
@@ -63,9 +63,9 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       _bookingsError = null;
     });
     try {
-      final rows = await _aiService.fetchBookings(token);
+      final rows = await _apiService.fetchBookings(token);
       if (mounted) setState(() => _remoteBookings = rows);
-    } on AiCallException catch (e) {
+    } on FarmerApiException catch (e) {
       if (mounted) setState(() => _bookingsError = e.message);
     } catch (e) {
       if (mounted) setState(() => _bookingsError = '$e');
@@ -102,7 +102,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
               equipment: equipment,
               isHindi: widget.isHindi,
               farmerSession: widget.farmerSession,
-              aiCallService: _aiService,
+              farmerApiService: _apiService,
             ),
           ),
         );
@@ -543,12 +543,8 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                             Chip(
                               label: Text(
                                 widget.farmerSession!.verified
-                                    ? (h
-                                          ? 'सत्यापित (AI कॉल)'
-                                          : 'Verified (AI Call)')
-                                    : (h
-                                          ? 'असत्यापित (मैनुअल)'
-                                          : 'Unverified (Manual)'),
+                                    ? (h ? 'सत्यापित' : 'Verified')
+                                    : (h ? 'असत्यापित' : 'Unverified'),
                               ),
                               backgroundColor: widget.farmerSession!.verified
                                   ? const Color(0xFFECFDF5)

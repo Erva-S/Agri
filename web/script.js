@@ -26,9 +26,10 @@ fetch('/api/countries').then(r=>r.json()).then(rows=>{
 form.onsubmit = async event=>{
   event.preventDefault()
   if(button.disabled) return
-  const digits = form.querySelector('#phone').value.replace(/[\s()-]/g,'')
+  let digits = form.querySelector('#phone').value.replace(/[\s()-]/g,'')
   output.className='error'
-  if(!/^\d{4,14}$/.test(digits)){
+  if(country.value==='91') digits=digits.replace(/^\+?91(?=\d{10}$)/,'')
+  if(!/^\d{4,14}$/.test(digits) || (country.value==='91' && digits.length!==10)){
     output.textContent='Enter the national number without the country code.'
     return
   }

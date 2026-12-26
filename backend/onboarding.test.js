@@ -220,10 +220,14 @@ for(const scenario of ['manual','voice','demo']) test('verified browser session 
   store.register=details=>manual={...details,id:'new'}
   const find=store.find
   store.farmer=store.find=()=>manual||(find()?{...find(),id:'new'}:null)
-  const connect=()=>({calls:{create:async()=>({sid:'out',status:'queued'})}})
+  const mobileDb=require('./mobile/registrations')(':memory:')
+  t.after(()=>mobileDb.close())
+  const connect=()=>({calls:{create:async options=>({
+    sid:options.statusCallback?'out':'mobile',status:'queued'
+  })}})
   let base
   if(signIn==='voice') store.complete({p_sid:'previous',p_name:'Previous Farmer',p_phone:phone,p_village:'Surat',p_locale:'en-IN',p_consent:false})
-  const app=createApp({...env,TWILIO_MODE:scenario==='demo'?'trial':'paid',TWILIO_VERIFIED_TO:phone},connect,async()=>null,db,{store,wa,probe:()=>fetch(base+'/api/voice-health',{method:'POST'})})
+  const app=createApp({...env,TWILIO_MODE:scenario==='demo'?'trial':'paid',TWILIO_VERIFIED_TO:phone},connect,async()=>null,db,{store,wa,mobileDb,probe:()=>fetch(base+'/api/voice-health',{method:'POST'})})
   const server=app.listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await require('events').once(server,'listening')
@@ -234,14 +238,31 @@ for(const scenario of ['manual','voice','demo']) test('verified browser session 
     if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
     return r
   }
-  async function hook(path,values={}){
-    const form={AccountSid:'mock',CallSid:'out',...values}
+  async function hook(path,values={},id='out'){
+    const form={AccountSid:'mock',CallSid:id,...values}
     const signature=twilio.getExpectedTwilioSignature('mock',origin+path,form)
     const r=await fetch(base+path,{method:'POST',headers:{'X-Twilio-Signature':signature},body:new URLSearchParams(form)})
     assert.ok(r.ok)
     return r.text()
   }
-  const {code,direct}=await (await send('call',{phone,signIn,consent:true})).json()
+  if(scenario==='voice'){
+    const target=phone.slice(0,-1)+(phone.endsWith('1')?'2':'1')
+    const request=await send('call',{phone:target,mobileSignIn:true,consent:true})
+    assert.equal(request.status,202)
+    const {loginToken}=await request.json()
+    assert.ok(loginToken)
+    const status=async()=> (await fetch(base+'/api/call/status',{headers:{'x-login-token':loginToken}})).json()
+    assert.equal((await status()).status,'pending')
+    await hook('/api/voice',{},'mobile')
+    let turn=0
+    for(const v of ['2','Mira','1','Anand','1'])
+      await hook('/api/handle-keypress?turn='+(++turn),v.length===1?{Digits:v}:{SpeechResult:v},'mobile')
+    const saved=await status()
+    assert.ok(saved.status==='verified' && saved.sessionToken && saved.phone===target)
+    assert.equal((await send('auth/me')).status,401)
+  }
+  const {code,direct,loginToken}=await (await send('call',{phone,signIn,consent:true})).json()
+  assert.equal(loginToken,undefined)
   const original=cookie
   let first=await hook('/api/voice')
   if(scenario==='demo'){
