@@ -1,0 +1,367 @@
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/app_config.dart';
+import '../models/operator_models.dart';
+import 'operator_repository.dart';
+
+/// Production/dev Supabase implementation backed by Auth, Postgres RLS,
+/// idempotent RPC functions, and private Storage (`field-photos`).
+class SupabaseOperatorRepository implements OperatorRepository {
+  SupabaseOperatorRepository(this._client);
+
+  final SupabaseClient _client;
+
+  static const String _jobSelect = '''
+    id, job_code, operator_id, scheduled_start, scheduled_end,
+    billing_unit, status, paused_reason, staff_note,
+    farmers ( id, full_name, phone, village ),
+    fields ( id, name, village, area_acres, crop, landmark ),
+    services ( id, code, name, name_hi, billing_unit ),
+    job_equipment (
+      machine_id, role_label, is_primary,
+      machines ( id, machine_code, name, category, make_model, registration_no, last_meter_reading, meter_unit, status )
+    ),
+    job_work_logs (
+      start_meter_reading, started_at, end_meter_reading, ended_at,
+      actual_acres, work_notes, completion_photo_path, meter_hours,
+      total_downtime_minutes, billing_unit_snapshot, current_revision_version
+    ),
+    job_downtime_logs ( id, job_id, machine_id, reason, duration_minutes, started_at, notes ),
+    job_fuel_logs ( id, job_id, machine_id, litres, filled_at, cost_inr, note ),
+    job_work_revisions (
+      id, job_id, revision_version, start_meter_reading, end_meter_reading,
+      meter_hours, total_downtime_minutes, actual_acres, work_notes,
+      completion_photo_path, billing_unit_snapshot, submitted_at
+    ),
+    job_confirmations ( id, job_id, revision_id, revision_version, decision, correction_note, confirmed_at ),
+    machine_breakdowns ( id, job_id, machine_id, meter_reading, description, photo_path, can_continue, job_paused, status, staff_resolution_note, reported_at )
+  ''';
+
+  @override
+  bool get isLiveBackend => true;
+
+  @override
+  Future<OperatorProfile?> currentOperator() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+    try {
+      final row = await _client
+          .from('profiles')
+          .select('id, role, full_name, phone, preferred_language, is_active')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (row == null) return null;
+      if (row['role'] != 'operator' || row['is_active'] != true) {
+        return null;
+      }
+      return OperatorProfile.fromMap(row);
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<OperatorProfile> signIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final res = await _client.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
+      if (res.user == null) {
+        throw const OperatorException('Sign-in failed. Check credentials.');
+      }
+      final profile = await currentOperator();
+      if (profile == null) {
+        await _client.auth.signOut();
+        throw const OperatorException(
+          'This account is not an active operator account.',
+          isPermissionDenied: true,
+        );
+      }
+      return profile;
+    } on AuthException catch (e) {
+      throw OperatorException(e.message);
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    await _client.auth.signOut();
+  }
+
+  @override
+  Future<List<OperatorJob>> fetchJobs() async {
+    try {
+      final rows = await _client
+          .from('jobs')
+          .select(_jobSelect)
+          .order('scheduled_start', ascending: true);
+      return (rows as List<dynamic>)
+          .map((e) => OperatorJob.fromSupabaseMap(e as Map<String, dynamic>))
+          .toList();
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<OperatorJob> fetchJobById(String jobId) async {
+    try {
+      final row = await _client
+          .from('jobs')
+          .select(_jobSelect)
+          .eq('id', jobId)
+          .maybeSingle();
+      if (row == null) {
+        throw const OperatorException(
+          'Permission denied or job not found.',
+          isPermissionDenied: true,
+        );
+      }
+      return OperatorJob.fromSupabaseMap(row);
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> updateLanguagePreference(String languageCode) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return;
+    await _client
+        .from('profiles')
+        .update({'preferred_language': languageCode})
+        .eq('id', uid);
+  }
+
+  @override
+  Future<void> startJob({
+    required String jobId,
+    required double startMeterReading,
+    required DateTime startedAt,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'start_job',
+        params: {
+          'p_job_id': jobId,
+          'p_start_meter': startMeterReading,
+          'p_started_at': startedAt.toUtc().toIso8601String(),
+          'p_client_request_id': clientRequestId,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> logDowntime({
+    required String jobId,
+    String? machineId,
+    required String reason,
+    required int durationMinutes,
+    required DateTime startedAt,
+    String? notes,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'log_downtime',
+        params: {
+          'p_job_id': jobId,
+          'p_machine_id': machineId,
+          'p_reason': reason,
+          'p_duration_minutes': durationMinutes,
+          'p_started_at': startedAt.toUtc().toIso8601String(),
+          'p_notes': notes,
+          'p_client_request_id': clientRequestId,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> logFuelFill({
+    required String jobId,
+    required String machineId,
+    required double litres,
+    required DateTime filledAt,
+    double? costInr,
+    String? note,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'log_fuel_fill',
+        params: {
+          'p_job_id': jobId,
+          'p_machine_id': machineId,
+          'p_litres': litres,
+          'p_filled_at': filledAt.toUtc().toIso8601String(),
+          'p_cost_inr': costInr,
+          'p_note': note,
+          'p_client_request_id': clientRequestId,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<String> uploadFieldPhoto({
+    required String jobId,
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) {
+      throw const OperatorException(
+        'Please sign in first.',
+        isPermissionDenied: true,
+      );
+    }
+    final sanitized = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final objectPath =
+        '$uid/$jobId/${DateTime.now().millisecondsSinceEpoch}_$sanitized';
+    try {
+      await _client.storage
+          .from(AppConfig.fieldPhotosBucket)
+          .uploadBinary(
+            objectPath,
+            bytes,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
+      return objectPath;
+    } on StorageException catch (e) {
+      throw OperatorException('Photo upload failed: ${e.message}');
+    }
+  }
+
+  @override
+  Future<String?> getSignedPhotoUrl(String storagePath) async {
+    if (storagePath.isEmpty) return null;
+    try {
+      return await _client.storage
+          .from(AppConfig.fieldPhotosBucket)
+          .createSignedUrl(storagePath, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<WorkRevision> submitJobForConfirmation({
+    required String jobId,
+    required double endMeterReading,
+    required double actualAcres,
+    String? workNotes,
+    required String completionPhotoPath,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'submit_job_for_confirmation',
+        params: {
+          'p_job_id': jobId,
+          'p_end_meter': endMeterReading,
+          'p_actual_acres': actualAcres,
+          'p_work_notes': workNotes,
+          'p_completion_photo_path': completionPhotoPath,
+          'p_client_request_id': clientRequestId,
+        },
+      );
+      final job = await fetchJobById(jobId);
+      final rev = job.latestRevision;
+      if (rev == null) {
+        throw const OperatorException('Revision could not be loaded.');
+      }
+      return rev;
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> recordFarmerConfirmation({
+    required String jobId,
+    required String revisionId,
+    required String decision,
+    String? correctionNote,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'record_farmer_confirmation',
+        params: {
+          'p_job_id': jobId,
+          'p_revision_id': revisionId,
+          'p_decision': decision,
+          'p_correction_note': correctionNote,
+          'p_client_request_id': clientRequestId,
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<BreakdownReport> reportBreakdown({
+    required String jobId,
+    required String machineId,
+    required double meterReading,
+    required String description,
+    String? photoPath,
+    required bool canContinue,
+    required String clientRequestId,
+  }) async {
+    try {
+      await _client.rpc(
+        'report_breakdown',
+        params: {
+          'p_job_id': jobId,
+          'p_machine_id': machineId,
+          'p_meter_reading': meterReading,
+          'p_description': description,
+          'p_photo_path': photoPath,
+          'p_can_continue': canContinue,
+          'p_client_request_id': clientRequestId,
+        },
+      );
+      final job = await fetchJobById(jobId);
+      if (job.breakdowns.isEmpty) {
+        throw const OperatorException('Breakdown record could not be loaded.');
+      }
+      return job.breakdowns.first;
+    } on PostgrestException catch (e) {
+      throw _mapPostgrest(e);
+    }
+  }
+
+  @override
+  Future<void> simulateStaffClearance(String jobId) async {
+    throw const OperatorException(
+      'In live mode, staff clears or reassigns paused jobs from the admin dashboard.',
+    );
+  }
+
+  OperatorException _mapPostgrest(PostgrestException e) {
+    final denied = e.code == '42501';
+    return OperatorException(e.message, isPermissionDenied: denied);
+  }
+}
