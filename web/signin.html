@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign In · Dharti Rental</title><link rel="stylesheet" href="portal.css"><script defer src="ui.js"></script><script defer src="entry.js"></script><script defer src="script.js"></script></head>
+<body><header id="header"></header>
+<main class="login panel">
+<a href="/" class="back">← Dharti Rental</a>
+<h2 id="title"></h2>
+<form id="phoneForm">
+<label for="phone">Mobile number</label>
+<div class="row"><select aria-label="Country calling code"><option value="91">IN +91</option></select>
+<input id="phone" type="tel" autocomplete="tel-national" required maxlength="22" placeholder="98765 43210"></div>
+<div id="local-fields" hidden><label>Aadhaar last 4 digits (optional)<input id="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label></div>
+<label class="agree"><input type="checkbox" required>I agree to an automated call, speech processing by Twilio and Sarvam, and storage of my registration details by Dharti Rental.</label>
+<button class="primary">Call Me</button>
+</form>
+<div id="pair" hidden><strong id="digits"></strong><p id="directions"></p><a href="">Start again</a></div>
+<form id="manual" hidden>
+<label>Full name<input name="name" required minlength="2" maxlength="90" autocomplete="name"></label>
+<label>Village and landmark<input name="village" required maxlength="120"></label>
+<label>Preferred language<select name="language"></select></label>
+<label class="agree"><input type="checkbox" name="consent">Send me booking instructions on WhatsApp</label>
+<button class="primary">Create my account</button></form>
+<p role="status"></p></main></body></html>
