@@ -4,6 +4,8 @@
   "description": "",
   "main": "server.js",
   "scripts": {
+    "check:supabase": "node check-supabase.js",
+    "voice": "node start-voice.js",
     "test": "node --test",
     "start": "node server.js"
   },
@@ -12,7 +14,6 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@supabase/supabase-js": "^2.121.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",

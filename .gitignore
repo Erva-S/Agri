@@ -32,3 +32,10 @@ Thumbs.db
 /build/
 .idea/
 .dart_tool/
+
+# Local Dharti data
+/local-backup-temp/
+backend/*.sqlite*
+backend/*.db*
+previous-backend/*.sqlite*
+previous-backend/*.db*

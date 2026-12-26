@@ -3,6 +3,26 @@ const assert=require('node:assert/strict')
 const createApp=require('./server')
 const twilio=require('twilio')
 const origin='https://voice.example.com'
+test('stale tunnel prevents dialing and permits immediate retry',async t=>{
+  const phone='+919876543210'
+  let dialed=false
+  const db=require('./registrations')(':memory:')
+  t.after(()=>db.close())
+  const app=createApp({PUBLIC_BASE_URL:origin,TWILIO_ACCOUNT_SID:'mock',TWILIO_AUTH_TOKEN:'mock',
+    TWILIO_FROM_NUMBER:'+14155552671',TWILIO_VERIFIED_TO:phone},
+    ()=>{dialed=true},undefined,db,{probe:async()=>new Response('another server')})
+  const server=app.listen(0,'127.0.0.1')
+  t.after(()=>server.close())
+  await require('node:events').once(server,'listening')
+  for(let i=0;i<2;i++){
+    const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/call',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,consent:true})})
+    assert.equal(r.status,503)
+    assert.match((await r.json()).error,/tunnel/)
+  }
+  assert.equal(dialed,false)
+})
+const localProbe=server=>({probe:(url,options)=>fetch('http://127.0.0.1:'+server().address().port+new URL(url).pathname,options)})
 
 for(const mode of ['trial','paid']) test(mode,async t=>{
   const phone='+919876543210'
@@ -17,7 +37,7 @@ for(const mode of ['trial','paid']) test(mode,async t=>{
     requests.push(options)
     if(options.to!==phone) throw {code:21219}
     return {sid:'mock',status:'queued'}
-  }}}),async (model,field,text,lang)=>field==='name'?null:({value:text,reply:lang.confirm[1]}),db)
+  }}}),async (model,field,text,lang)=>field==='name'?null:({value:text,reply:lang.confirm[1]}),db,localProbe(()=>server))
   const server=app.listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await require('node:events').once(server,'listening')
@@ -28,10 +48,7 @@ for(const mode of ['trial','paid']) test(mode,async t=>{
     headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,consent,aadhaarLast4:'0123'})})
   assert.equal((await post('123')).status,400)
   assert.equal((await post(phone,false)).status,400)
-  const callPayload = await (await post(phone)).json()
-  assert.equal(callPayload.sid,'mock')
-  assert.equal(callPayload.status,'queued')
-  assert.match(callPayload.loginToken,/^[a-f0-9]{64}$/)
+  assert.deepEqual(await (await post(phone)).json(),{sid:'mock',status:'queued'})
   const voiceUrl=new URL(requests[0].url)
   assert.equal(voiceUrl.origin+voiceUrl.pathname,origin+'/api/voice')
   assert.equal(voiceUrl.searchParams.has('session'),mode==='trial')
@@ -89,7 +106,7 @@ for(const mode of ['trial','paid']) test(mode,async t=>{
     const instance=createApp({
       TWILIO_ACCOUNT_SID:'mock',TWILIO_AUTH_TOKEN:'mock',TWILIO_FROM_NUMBER:'+14155552671',
       TWILIO_VERIFIED_TO:phone,TWILIO_MODE:mode,PUBLIC_BASE_URL:origin
-    },()=>({calls:{create:async()=>({sid:CallSid,status:'queued'})}}),async()=>null,db)
+    },()=>({calls:{create:async()=>({sid:CallSid,status:'queued'})}}),async()=>null,db,localProbe(()=>local))
     const local=instance.listen(0,'127.0.0.1')
     t.after(()=>local.close())
     await require('node:events').once(local,'listening')
@@ -144,7 +161,7 @@ test('trial rejection with code zero is surfaced without leaking details',async 
     TWILIO_VERIFIED_TO:phone,PUBLIC_BASE_URL:origin},()=>({calls:{create:async options=>{
       assert.deepEqual(Object.keys(options).sort(),['from','to','url'])
       throw {status:400,code:0,message:'Invalid or disallowed parameters provided - trial accounts secret'}
-    }}}),undefined,require('./registrations')(':memory:'))
+    }}}),undefined,require('./registrations')(':memory:'),localProbe(()=>server))
   const server=app.listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await require('node:events').once(server,'listening')
