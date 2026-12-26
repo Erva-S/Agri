@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
+import '../../services/ai_call_auth_service.dart';
+import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/equipment_photo.dart';
 import '../../widgets/rental/info_card.dart';
@@ -13,11 +15,15 @@ import 'booking_status_screen.dart';
 class BookEquipmentScreen extends StatefulWidget {
   final RentalEquipment equipment;
   final bool isHindi;
+  final FarmerSession? farmerSession;
+  final AiCallAuthService? aiCallService;
 
   const BookEquipmentScreen({
     super.key,
     required this.equipment,
     required this.isHindi,
+    this.farmerSession,
+    this.aiCallService,
   });
 
   @override
@@ -25,16 +31,65 @@ class BookEquipmentScreen extends StatefulWidget {
 }
 
 class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final AiCallAuthService _service;
+
   DateTime _startDate = DateTime(2026, 10, 12);
   DateTime _endDate = DateTime(2026, 10, 14);
-  String _farmLocation = RentalMockData.savedFarmLocations.first;
   String _paymentMethod = 'Cash on Delivery';
+
+  // Saved fields & new field inputs
+  List<FarmerFieldModel> _savedFields = const [];
+  String? _selectedFieldId;
+  bool _useNewField = true;
+  final _villageCtrl = TextEditingController();
+  final _fieldNameCtrl = TextEditingController();
+  final _areaCtrl = TextEditingController();
+  final _cropCtrl = TextEditingController();
+
+  bool _submitting = false;
+  String? _submitError;
 
   static const int _deliveryFee = 500;
 
   int get _days => _endDate.difference(_startDate).inDays + 1;
   int get _baseRent => widget.equipment.dailyRateInr * _days;
   int get _totalPayable => _baseRent + _deliveryFee;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = widget.aiCallService ?? AiCallAuthService();
+    _villageCtrl.text = widget.farmerSession?.village ?? '';
+    _loadSavedFields();
+  }
+
+  @override
+  void dispose() {
+    _villageCtrl.dispose();
+    _fieldNameCtrl.dispose();
+    _areaCtrl.dispose();
+    _cropCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSavedFields() async {
+    final token = widget.farmerSession?.sessionToken;
+    if (token == null || token.isEmpty) return;
+    try {
+      final list = await _service.fetchFields(token);
+      if (!mounted) return;
+      if (list.isNotEmpty) {
+        setState(() {
+          _savedFields = list;
+          _selectedFieldId = list.first.id;
+          _useNewField = false;
+        });
+      }
+    } catch (_) {
+      // Keep new-field form active if fields could not be fetched.
+    }
+  }
 
   Future<void> _pickDate({required bool isStart}) async {
     final initial = isStart ? _startDate : _endDate;
@@ -55,62 +110,74 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
     });
   }
 
-  Future<void> _changeLocation() async {
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.isHindi ? 'खेत का स्थान चुनें' : 'Select Farm Location',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 10),
-              ...RentalMockData.savedFarmLocations.map(
-                (loc) => ListTile(
-                  leading: const Icon(
-                    LucideIcons.mapPin,
-                    color: AppTheme.primaryGreen,
-                  ),
-                  title: Text(loc),
-                  trailing: loc == _farmLocation
-                      ? const Icon(Icons.check, color: AppTheme.primaryGreen)
-                      : null,
-                  onTap: () => Navigator.of(ctx).pop(loc),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (chosen != null && mounted) {
-      setState(() => _farmLocation = chosen);
-    }
-  }
-
   Future<void> _confirmBooking() async {
+    if (_submitting) return;
+    setState(() => _submitError = null);
+
+    if (_useNewField && !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final token = widget.farmerSession?.sessionToken;
+    String bookingId = '#DR-89021';
+    String locationLabel = _useNewField
+        ? '${_fieldNameCtrl.text.trim()}, ${_villageCtrl.text.trim()}'
+        : _savedFields.firstWhere((f) => f.id == _selectedFieldId).village;
+
+    if (token != null && token.isNotEmpty) {
+      setState(() => _submitting = true);
+      try {
+        final created = await _service.createBooking(
+          sessionToken: token,
+          fieldId: _useNewField ? null : _selectedFieldId,
+          fieldName: _useNewField ? _fieldNameCtrl.text.trim() : null,
+          village: _useNewField ? _villageCtrl.text.trim() : null,
+          areaAcres: _useNewField ? double.parse(_areaCtrl.text.trim()) : null,
+          crop: _useNewField ? _cropCtrl.text.trim() : null,
+          serviceCode: widget.equipment.serviceCode,
+          requestedSlotStart: _startDate,
+          requestedSlotEnd: _endDate.add(const Duration(hours: 18)),
+          paymentMethod: _paymentMethod,
+          totalPayableInr: _totalPayable.toDouble(),
+        );
+        bookingId = created.bookingCode;
+        locationLabel = '${created.fieldName}, ${created.village}';
+      } on AiCallException catch (e) {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+            _submitError = e.message;
+          });
+        }
+        return;
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+            _submitError = 'Could not save booking: $e';
+          });
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _submitting = false);
+      }
+    }
+
     final booking = RentalBookingRecord(
-      bookingId: '#DR-89021',
+      bookingId: bookingId,
       equipment: widget.equipment,
       startDate: _startDate,
       endDate: _endDate,
-      farmLocation: _farmLocation,
+      farmLocation: locationLabel,
       paymentMethod: _paymentMethod,
       deliveryFeeInr: _deliveryFee,
       totalPayableInr: _totalPayable,
       etaMinutes: 25,
       etaDistanceKm: widget.equipment.distanceKm,
-      activeStepIndex: 1,
+      activeStepIndex: 0,
     );
 
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
@@ -152,329 +219,389 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // Equipment summary card
-                  InfoCard(
-                    padding: const EdgeInsets.all(10),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 68,
-                          child: EquipmentPhoto(
-                            categoryId: eq.categoryId,
-                            height: 56,
-                            borderRadius: BorderRadius.circular(8),
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    // Equipment summary card
+                    InfoCard(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 68,
+                            child: EquipmentPhoto(
+                              categoryId: eq.categoryId,
+                              height: 56,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                eq.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    size: 14,
-                                    color: AppTheme.accentAmber,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    '${eq.rating} (${eq.reviewCount}+)',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '₹${eq.hourlyRateInr}/hr · ₹${inrFmt.format(eq.dailyRateInr)}/day',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    h ? 'किराए की तारीख चुनें' : 'Select Rental Dates',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  InfoCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => _pickDate(isStart: true),
+                          const SizedBox(width: 12),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  h ? 'शुरू' : 'Start',
+                                  eq.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  dateFmt.format(_startDate),
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          LucideIcons.arrowRight,
-                          size: 16,
-                          color: AppTheme.textSecondary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: InkWell(
-                            onTap: () => _pickDate(isStart: false),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  h ? 'समाप्त' : 'End',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
                                 const SizedBox(height: 2),
-                                Text(
-                                  '${dateFmt.format(_endDate)} ($_days ${h ? "दिन" : "Days"})',
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    h ? 'खेत का स्थान' : 'Delivery Farm Location',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  InfoCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(AppTheme.radius - 1),
-                          ),
-                          child: SizedBox(
-                            height: 102,
-                            width: double.infinity,
-                            child: CustomPaint(
-                              painter: _FarmSatelliteMapPainter(),
-                              child: const Center(
-                                child: Icon(
-                                  LucideIcons.mapPin,
-                                  size: 32,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                Row(
                                   children: [
-                                    Text(
-                                      h ? 'खेत:' : 'Farm:',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
-                                      ),
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 14,
+                                      color: AppTheme.accentAmber,
                                     ),
+                                    const SizedBox(width: 3),
                                     Text(
-                                      _farmLocation,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      '${eq.rating} (${eq.reviewCount}+)',
                                       style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                        color: AppTheme.textSecondary,
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              RentalButton(
-                                label: h ? 'स्थान बदलें' : 'Change Location',
-                                variant: RentalButtonVariant.outline,
-                                onPressed: _changeLocation,
-                              ),
-                            ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  '₹${eq.hourlyRateInr}/hr · ₹${inrFmt.format(eq.dailyRateInr)}/day',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  InfoCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 16),
+                    Text(
+                      h ? 'किराए की तारीख चुनें' : 'Select Rental Dates',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    InfoCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => _pickDate(isStart: true),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    h ? 'शुरू' : 'Start',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    dateFmt.format(_startDate),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            LucideIcons.arrowRight,
+                            size: 16,
+                            color: AppTheme.textSecondary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: InkWell(
+                              onTap: () => _pickDate(isStart: false),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    h ? 'समाप्त' : 'End',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${dateFmt.format(_endDate)} ($_days ${h ? "दिन" : "Days"})',
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          h ? 'भुगतान विवरण' : 'Payment Summary',
+                          h ? 'खेत का विवरण' : 'Delivery Farm Location',
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        _SummaryRow(
-                          label: h
-                              ? 'मूल किराया ($_days दिन)'
-                              : 'Base Rent ($_days Days)',
-                          value: '₹${inrFmt.format(_baseRent)}',
-                        ),
-                        const SizedBox(height: 6),
-                        _SummaryRow(
-                          label: h ? 'डिलीवरी और पिकअप' : 'Delivery & Pickup',
-                          value: '₹$_deliveryFee',
-                        ),
-                        const SizedBox(height: 6),
-                        _SummaryRow(
-                          label: h ? 'ऑपरेटर शुल्क' : 'Operator Charges',
-                          value: h ? 'शामिल है' : 'Included',
-                        ),
-                        const Divider(height: 20),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              h ? 'कुल देय राशि' : 'Total Payable',
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                              ),
+                        if (_savedFields.isNotEmpty)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _useNewField = !_useNewField),
+                            child: Text(
+                              _useNewField
+                                  ? (h ? 'सहेजे खेत चुनें' : 'Use Saved Field')
+                                  : (h ? 'नया खेत जोड़ें' : '+ New Field'),
                             ),
-                            Text(
-                              '₹${inrFmt.format(_totalPayable)}',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    h ? 'भुगतान का तरीका' : 'Payment Method',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children:
-                          [
-                            'Cash on Delivery',
-                            'UPI (GPay / PhonePe)',
-                            'Net Banking',
-                          ].map((method) {
-                            final selected = _paymentMethod == method;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () =>
-                                    setState(() => _paymentMethod = method),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 9,
+                    const SizedBox(height: 6),
+                    InfoCard(
+                      child: _useNewField
+                          ? Column(
+                              children: [
+                                TextFormField(
+                                  controller: _villageCtrl,
+                                  decoration: InputDecoration(
+                                    labelText: h ? 'गाँव' : 'Village',
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? const Color(0xFFECFDF5)
-                                        : AppTheme.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: selected
-                                          ? AppTheme.primaryGreen
-                                          : AppTheme.border,
-                                      width: selected ? 1.5 : 1,
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                      ? 'Enter village'
+                                      : null,
+                                ),
+                                const SizedBox(height: 10),
+                                TextFormField(
+                                  controller: _fieldNameCtrl,
+                                  decoration: InputDecoration(
+                                    labelText: h ? 'खेत का नाम' : 'Field Name',
+                                    hintText: 'e.g. East Canal Plot',
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                      ? 'Enter field name'
+                                      : null,
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _areaCtrl,
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        decoration: InputDecoration(
+                                          labelText: h
+                                              ? 'क्षेत्रफल (एकड़)'
+                                              : 'Area (Acres)',
+                                        ),
+                                        validator: (v) {
+                                          final a = double.tryParse(
+                                            v?.trim() ?? '',
+                                          );
+                                          if (a == null || a <= 0) {
+                                            return 'Valid acres';
+                                          }
+                                          return null;
+                                        },
+                                      ),
                                     ),
-                                  ),
-                                  child: Text(
-                                    method,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _cropCtrl,
+                                        decoration: InputDecoration(
+                                          labelText: h ? 'फसल' : 'Crop',
+                                          hintText: 'Wheat',
+                                        ),
+                                        validator: (v) =>
+                                            (v == null || v.trim().isEmpty)
+                                            ? 'Enter crop'
+                                            : null,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            )
+                          : DropdownButtonFormField<String>(
+                              initialValue: _selectedFieldId,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: h
+                                    ? 'सहेजा गया खेत चुनें'
+                                    : 'Saved Field',
+                              ),
+                              items: _savedFields
+                                  .map(
+                                    (f) => DropdownMenuItem(
+                                      value: f.id,
+                                      child: Text(
+                                        '${f.name} • ${f.village} (${f.areaAcres} ac, ${f.crop})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _selectedFieldId = v),
+                            ),
+                    ),
+                    const SizedBox(height: 16),
+                    InfoCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            h ? 'भुगतान विवरण' : 'Payment Summary',
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _SummaryRow(
+                            label: h
+                                ? 'मूल किराया ($_days दिन)'
+                                : 'Base Rent ($_days Days)',
+                            value: '₹${inrFmt.format(_baseRent)}',
+                          ),
+                          const SizedBox(height: 6),
+                          _SummaryRow(
+                            label: h ? 'डिलीवरी और पिकअप' : 'Delivery & Pickup',
+                            value: '₹$_deliveryFee',
+                          ),
+                          const SizedBox(height: 6),
+                          _SummaryRow(
+                            label: h ? 'ऑपरेटर शुल्क' : 'Operator Charges',
+                            value: h ? 'शामिल है' : 'Included',
+                          ),
+                          const Divider(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                h ? 'कुल देय राशि' : 'Total Payable',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                '₹${inrFmt.format(_totalPayable)}',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      h ? 'भुगतान का तरीका' : 'Payment Method',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children:
+                            [
+                              'Cash on Delivery',
+                              'UPI (GPay / PhonePe)',
+                              'Net Banking',
+                            ].map((method) {
+                              final selected = _paymentMethod == method;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () =>
+                                      setState(() => _paymentMethod = method),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
                                       color: selected
-                                          ? AppTheme.primaryGreen
-                                          : AppTheme.textPrimary,
+                                          ? const Color(0xFFECFDF5)
+                                          : AppTheme.surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: selected
+                                            ? AppTheme.primaryGreen
+                                            : AppTheme.border,
+                                        width: selected ? 1.5 : 1,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      method,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: selected
+                                            ? AppTheme.primaryGreen
+                                            : AppTheme.textPrimary,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          }).toList(),
+                              );
+                            }).toList(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                    if (_submitError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _submitError!,
+                        style: const TextStyle(
+                          color: AppTheme.dangerRed,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                  ],
+                ),
               ),
             ),
             Container(
@@ -484,10 +611,12 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                 border: Border(top: BorderSide(color: AppTheme.border)),
               ),
               child: RentalButton(
-                label: h
-                    ? 'बुकिंग की पुष्टि करें'
-                    : 'Confirm & Schedule Booking',
-                onPressed: _confirmBooking,
+                label: _submitting
+                    ? (h ? 'सहेज रहे हैं…' : 'Scheduling…')
+                    : (h
+                          ? 'बुकिंग की पुष्टि करें'
+                          : 'Confirm & Schedule Booking'),
+                onPressed: _submitting ? null : _confirmBooking,
               ),
             ),
           ],
@@ -524,45 +653,4 @@ class _SummaryRow extends StatelessWidget {
       ],
     );
   }
-}
-
-class _FarmSatelliteMapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final base = Paint()..color = const Color(0xFF5D7B4A);
-    canvas.drawRect(Offset.zero & size, base);
-
-    final plot1 = Paint()..color = const Color(0xFF6E8E57);
-    final plot2 = Paint()..color = const Color(0xFF4F693E);
-    final plot3 = Paint()..color = const Color(0xFF7FA063);
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width * 0.42, size.height * 0.6),
-      plot1,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.44, 0, size.width * 0.3, size.height * 0.55),
-      plot2,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(
-        size.width * 0.3,
-        size.height * 0.58,
-        size.width * 0.5,
-        size.height * 0.42,
-      ),
-      plot3,
-    );
-
-    final road = Paint()
-      ..color = const Color(0xFFD6CFC2)
-      ..strokeWidth = 3;
-    canvas.drawLine(
-      Offset(0, size.height * 0.58),
-      Offset(size.width, size.height * 0.44),
-      road,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

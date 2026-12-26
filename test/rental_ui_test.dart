@@ -49,6 +49,12 @@ void main() {
       expect(find.text('Confirm & Schedule Booking'), findsOneWidget);
       expect(find.text('₹11,000'), findsOneWidget);
 
+      await tester.enterText(find.byType(TextFormField).at(0), 'Ramgarh');
+      await tester.enterText(find.byType(TextFormField).at(1), 'East Plot');
+      await tester.enterText(find.byType(TextFormField).at(2), '4.5');
+      await tester.enterText(find.byType(TextFormField).at(3), 'Wheat');
+
+      await tester.ensureVisible(find.text('Confirm & Schedule Booking'));
       await tester.tap(find.text('Confirm & Schedule Booking'));
       await tester.pumpAndSettle();
 

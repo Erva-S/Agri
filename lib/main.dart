@@ -202,6 +202,7 @@ class _DhartiAppState extends State<DhartiApp> {
                 isHindi: _locale.languageCode == 'hi',
                 onToggleLanguage: _toggleLanguage,
                 farmerSession: _farmerSession,
+                aiCallService: widget.aiCallService,
                 onSignOut: _signOutFarmer,
                 onOpenOperatorMode: () => setState(() {
                   _flow = _operatorProfile != null

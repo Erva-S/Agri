@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
+import '../../services/ai_call_auth_service.dart';
+import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/equipment_photo.dart';
 import '../../widgets/rental/info_card.dart';
@@ -12,11 +14,15 @@ import 'book_equipment_screen.dart';
 class EquipmentDetailsScreen extends StatefulWidget {
   final RentalEquipment equipment;
   final bool isHindi;
+  final FarmerSession? farmerSession;
+  final AiCallAuthService? aiCallService;
 
   const EquipmentDetailsScreen({
     super.key,
     required this.equipment,
     required this.isHindi,
+    this.farmerSession,
+    this.aiCallService,
   });
 
   @override
@@ -376,8 +382,12 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                   final booking = await Navigator.of(context)
                       .push<RentalBookingRecord>(
                         MaterialPageRoute(
-                          builder: (_) =>
-                              BookEquipmentScreen(equipment: eq, isHindi: h),
+                          builder: (_) => BookEquipmentScreen(
+                            equipment: eq,
+                            isHindi: h,
+                            farmerSession: widget.farmerSession,
+                            aiCallService: widget.aiCallService,
+                          ),
                         ),
                       );
                   if (booking != null && context.mounted) {

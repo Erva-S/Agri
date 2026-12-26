@@ -203,10 +203,48 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   await sendHook('/api/handle-keypress?turn=4',{SpeechResult:'Anand'})
   await sendHook('/api/handle-keypress?turn=5',{Digits:'1'})
 
-  assert.deepEqual(
-    await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json(),
-    {status:'verified',name:'Kiran Patel',village:'Anand',language:'en-IN',phone}
-  )
+  const verifiedPayload = await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json()
+  assert.equal(verifiedPayload.status,'verified')
+  assert.equal(verifiedPayload.name,'Kiran Patel')
+  assert.equal(verifiedPayload.village,'Anand')
+  assert.equal(verifiedPayload.language,'en-IN')
+  assert.equal(verifiedPayload.phone,phone)
+  assert.match(verifiedPayload.sessionToken,/^[a-f0-9]{64}$/)
+
+  // Manual sign-in must NOT overwrite or expose verified farmer's data
+  const manualBlocked = await fetch(url+'/api/farmer/manual-signin',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Fake',village:'Other',phone})
+  })
+  assert.equal(manualBlocked.status,409)
+
+  // Verified farmer creates a field + booking (status=requested, source_channel=app)
+  const verifiedBook = await fetch(url+'/api/farmer/bookings',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-farmer-session':verifiedPayload.sessionToken},
+    body:JSON.stringify({
+      serviceCode:'ROTAVATOR',
+      requestedSlotStart:'2026-10-12T03:30:00.000Z',
+      requestedSlotEnd:'2026-10-14T11:30:00.000Z',
+      paymentMethod:'Cash on Delivery',
+      totalPayableInr:11000,
+      field:{name:'East Plot',village:'Anand',areaAcres:4.5,crop:'Wheat'}
+    })
+  })
+  assert.equal(verifiedBook.status,201)
+  const vbJson = await verifiedBook.json()
+  assert.equal(vbJson.booking.status,'requested')
+  assert.equal(vbJson.booking.source_channel,'app')
+
+  // Unverified manual sign-in with another phone sees ONLY its own created records
+  const unverifiedRes = await fetch(url+'/api/farmer/manual-signin',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Manu',village:'Pipariya',phone:'+919876540001'})
+  })
+  assert.equal(unverifiedRes.status,201)
+  const {sessionToken:unvToken} = await unverifiedRes.json()
+  const unvList = await (await fetch(url+'/api/farmer/bookings',{headers:{'x-farmer-session':unvToken}})).json()
+  assert.equal(unvList.bookings.length,0)
 
   // Expiry check with short TTL
   const expApp=createApp({

@@ -59,6 +59,8 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
   String _selectedDialCode = '91';
   bool _consent = false;
   bool _requestingCall = false;
+  bool _manualLoading = false;
+  String? _manualError;
   bool _awaitingAnswer = false;
   bool _callExpired = false;
   String? _callError;
@@ -102,20 +104,42 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
     _activeToken = null;
   }
 
-  void _submitManual() {
+  Future<void> _submitManual() async {
+    if (_manualLoading) return;
     if (!(_manualFormKey.currentState?.validate() ?? false)) return;
     final digits = _manualPhoneCtrl.text.replaceAll(RegExp(r'[\s()-]'), '');
     final phone = digits.startsWith('+') ? digits : '+91$digits';
-    // Manual sign-in has no password/OTP and is explicitly marked unverified.
-    widget.onSignedIn(
-      FarmerSession(
+    final lang = AppStrings.of(context).isHindi ? 'hi' : 'en';
+    setState(() {
+      _manualLoading = true;
+      _manualError = null;
+    });
+    try {
+      final token = await _aiService.manualSignIn(
         name: _nameCtrl.text.trim(),
         village: _villageCtrl.text.trim(),
         phone: phone,
-        language: AppStrings.of(context).isHindi ? 'hi' : 'en',
-        verified: false,
-      ),
-    );
+        language: lang,
+      );
+      if (!mounted) return;
+      // Manual sign-in has no password/OTP and is explicitly marked unverified.
+      widget.onSignedIn(
+        FarmerSession(
+          name: _nameCtrl.text.trim(),
+          village: _villageCtrl.text.trim(),
+          phone: phone,
+          language: lang,
+          verified: false,
+          sessionToken: token,
+        ),
+      );
+    } on AiCallException catch (e) {
+      if (mounted) setState(() => _manualError = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _manualError = '$e');
+    } finally {
+      if (mounted) setState(() => _manualLoading = false);
+    }
   }
 
   Future<void> _requestAiCall() async {
@@ -197,6 +221,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
             phone: status.phone ?? '',
             language: (status.language ?? 'en').startsWith('hi') ? 'hi' : 'en',
             verified: true,
+            sessionToken: status.sessionToken,
           ),
         );
       } else if (status.status == 'expired') {
@@ -394,10 +419,30 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                 return null;
               },
             ),
+            if (_manualError != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _manualError!,
+                style: const TextStyle(
+                  color: AppTheme.dangerRed,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _submitManual,
-              child: Text(h ? 'आगे बढ़ें' : 'Continue as Farmer'),
+              onPressed: _manualLoading ? null : _submitManual,
+              child: _manualLoading
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(h ? 'आगे बढ़ें' : 'Continue as Farmer'),
             ),
           ],
         ),
