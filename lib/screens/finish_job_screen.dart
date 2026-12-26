@@ -148,9 +148,9 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
     _persistDraft();
   }
 
-  void _persistDraft() {
+  Future<void> _persistDraft() async {
     if (_restoring) return;
-    widget.draftStore.saveDraft(_draftKey, {
+    await widget.draftStore.saveDraft(_draftKey, {
       'end_meter': _endMeterCtrl.text,
       'acres': _acresCtrl.text,
       'notes': _notesCtrl.text,
@@ -179,8 +179,8 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
         _uploadState = 'pending';
         _uploadError = null;
       });
-      _persistDraft();
-      await _uploadPhoto();
+      await _persistDraft();
+      if (mounted) await _uploadPhoto();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -191,7 +191,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
   }
 
   Future<void> _uploadPhoto() async {
-    if (_photoBytes == null || _photoFileName == null) return;
+    if (_photoBytes == null || _photoFileName == null || _submitting) return;
     setState(() {
       _uploadState = 'pending';
       _uploadError = null;
@@ -227,19 +227,22 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
   Future<void> _submit() async {
     if (_submitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_uploadedPhotoPath == null || _uploadedPhotoPath!.isEmpty) {
+    if (_uploadState != 'saved' ||
+        _uploadedPhotoPath == null ||
+        _uploadedPhotoPath!.isEmpty) {
       setState(() {
         _submitError = 'Upload a completed field photo before submitting.';
       });
       return;
     }
-    _persistDraft();
     setState(() {
       _submitting = true;
       _submitError = null;
     });
 
     try {
+      await _persistDraft();
+      if (!mounted) return;
       final endMeter = double.parse(_endMeterCtrl.text.trim());
       final acres = double.parse(_acresCtrl.text.trim());
       final revision = await widget.repository.submitJobForConfirmation(

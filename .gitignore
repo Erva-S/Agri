@@ -29,3 +29,6 @@ mobile/**/*.p12
 mobile/**/*.mobileprovision
 .DS_Store
 Thumbs.db
+/build/
+.idea/
+.dart_tool/

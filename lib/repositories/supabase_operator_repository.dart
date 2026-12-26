@@ -151,7 +151,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final receipt = await _client.rpc(
         'start_job',
         params: {
           'p_job_id': jobId,
@@ -160,6 +160,14 @@ class SupabaseOperatorRepository implements OperatorRepository {
           'p_client_request_id': clientRequestId,
         },
       );
+      if (receipt is! Map ||
+          receipt["job_id"] != jobId ||
+          receipt["started_at"] == null ||
+          receipt["start_meter_reading"] == null) {
+        throw const OperatorException(
+          "Save not confirmed. Refresh the job or retry.",
+        );
+      }
     } on PostgrestException catch (e) {
       throw _mapPostgrest(e);
     }
@@ -176,7 +184,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final receipt = await _client.rpc(
         'log_downtime',
         params: {
           'p_job_id': jobId,
@@ -188,6 +196,13 @@ class SupabaseOperatorRepository implements OperatorRepository {
           'p_client_request_id': clientRequestId,
         },
       );
+      if (receipt is! Map ||
+          receipt["job_id"] != jobId ||
+          receipt["id"] == null) {
+        throw const OperatorException(
+          "Save not confirmed. Refresh the job or retry.",
+        );
+      }
     } on PostgrestException catch (e) {
       throw _mapPostgrest(e);
     }
@@ -204,7 +219,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final receipt = await _client.rpc(
         'log_fuel_fill',
         params: {
           'p_job_id': jobId,
@@ -216,6 +231,14 @@ class SupabaseOperatorRepository implements OperatorRepository {
           'p_client_request_id': clientRequestId,
         },
       );
+      if (receipt is! Map ||
+          receipt["job_id"] != jobId ||
+          receipt["id"] == null ||
+          receipt["machine_id"] != machineId) {
+        throw const OperatorException(
+          "Save not confirmed. Refresh the job or retry.",
+        );
+      }
     } on PostgrestException catch (e) {
       throw _mapPostgrest(e);
     }
@@ -249,8 +272,14 @@ class SupabaseOperatorRepository implements OperatorRepository {
             fileOptions: FileOptions(contentType: type, upsert: false),
           );
       return objectPath;
-    } on StorageException catch (e) {
-      throw OperatorException('Photo upload failed: ${e.message}');
+    } on StorageException {
+      throw const OperatorException(
+        'Photo upload failed. Check your access and image size, then retry.',
+      );
+    } on Exception {
+      throw const OperatorException(
+        'Upload interrupted. Check your connection and retry.',
+      );
     }
   }
 
@@ -313,7 +342,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final receipt = await _client.rpc(
         'record_farmer_confirmation',
         params: {
           'p_job_id': jobId,
@@ -323,6 +352,16 @@ class SupabaseOperatorRepository implements OperatorRepository {
           'p_client_request_id': clientRequestId,
         },
       );
+      if (receipt is! Map ||
+          receipt["job_id"] != jobId ||
+          receipt["confirmation_id"] == null ||
+          receipt["decision"] != decision ||
+          receipt["status"] !=
+              (decision == "confirmed" ? "completed" : "in_progress")) {
+        throw const OperatorException(
+          "Save not confirmed. Refresh the job or retry.",
+        );
+      }
     } on PostgrestException catch (e) {
       throw _mapPostgrest(e);
     }

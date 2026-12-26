@@ -43,6 +43,58 @@ void main() {
       },
     );
 
+    test(
+      'demo accounts are isolated and invalid meters never start work',
+      () async {
+        for (final value in [double.nan, double.infinity, 1245.501]) {
+          await expectLater(
+            repo.startJob(
+              jobId: 'job-101',
+              startMeterReading: value,
+              startedAt: DateTime.now(),
+              clientRequestId: 'invalid',
+            ),
+            throwsA(isA<OperatorException>()),
+          );
+        }
+        final started = DateTime.now();
+        await repo.startJob(
+          jobId: 'job-101',
+          startMeterReading: 1246.75,
+          startedAt: started,
+          clientRequestId: 'start',
+        );
+        await repo.startJob(
+          jobId: 'job-101',
+          startMeterReading: 1300,
+          startedAt: started.add(const Duration(hours: 1)),
+          clientRequestId: 'retry',
+        );
+        final job = await repo.fetchJobById('job-101');
+        expect(job.workLog!.startedAt, started);
+        expect(job.workLog!.startMeterReading, 1246.75);
+        await repo.signOut();
+        await repo.signIn(
+          email: SeededOperatorRepository.secondDemoEmail,
+          password: 'demo',
+        );
+        expect((await repo.fetchJobs()).single.jobCode, 'JOB-999');
+        await expectLater(
+          repo.fetchJobById('job-101'),
+          throwsA(isA<OperatorException>()),
+        );
+        await expectLater(
+          repo.startJob(
+            jobId: 'job-101',
+            startMeterReading: 1300,
+            startedAt: started,
+            clientRequestId: 'start',
+          ),
+          throwsA(isA<OperatorException>()),
+        );
+      },
+    );
+
     test('hourly job: start validation, idempotency, downtime, fuel, retry upload, and confirmation history', () async {
       // Reject start meter below latest known reading (1245.5)
       await expectLater(
