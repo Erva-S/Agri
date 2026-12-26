@@ -93,6 +93,7 @@ class MachineInfo {
 }
 
 class WorkLog {
+  final String? meterMachineId;
   final double startMeterReading;
   final DateTime startedAt;
   final double? endMeterReading;
@@ -106,6 +107,7 @@ class WorkLog {
   final int currentRevisionVersion;
 
   const WorkLog({
+    this.meterMachineId,
     required this.startMeterReading,
     required this.startedAt,
     this.endMeterReading,
@@ -121,6 +123,7 @@ class WorkLog {
 
   factory WorkLog.fromMap(Map<String, dynamic> map) {
     return WorkLog(
+      meterMachineId: map["meter_machine_id"] as String?,
       startMeterReading: _toDouble(map['start_meter_reading']),
       startedAt: DateTime.parse(map['started_at'] as String).toLocal(),
       endMeterReading: map['end_meter_reading'] == null
@@ -210,6 +213,28 @@ class FuelLog {
 }
 
 class WorkRevision {
+  final DateTime? startedAt, endedAt;
+  final String? meterMachineId, serviceName, serviceNameHi, requestId;
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'job_id': jobId,
+    'revision_version': revisionVersion,
+    'client_request_id': requestId,
+    'started_at': startedAt?.toUtc().toIso8601String(),
+    'ended_at': endedAt?.toUtc().toIso8601String(),
+    'meter_machine_id': meterMachineId,
+    'service_name': serviceName,
+    'service_name_hi': serviceNameHi,
+    'start_meter_reading': startMeterReading,
+    'end_meter_reading': endMeterReading,
+    'meter_hours': meterHours,
+    'total_downtime_minutes': totalDowntimeMinutes,
+    'actual_acres': actualAcres,
+    'work_notes': workNotes,
+    'completion_photo_path': completionPhotoPath,
+    'billing_unit_snapshot': billingUnitSnapshot,
+    'submitted_at': submittedAt.toUtc().toIso8601String(),
+  };
   final String id;
   final String jobId;
   final int revisionVersion;
@@ -224,6 +249,12 @@ class WorkRevision {
   final DateTime submittedAt;
 
   const WorkRevision({
+    this.startedAt,
+    this.endedAt,
+    this.meterMachineId,
+    this.serviceName,
+    this.serviceNameHi,
+    this.requestId,
     required this.id,
     required this.jobId,
     required this.revisionVersion,
@@ -240,6 +271,12 @@ class WorkRevision {
 
   factory WorkRevision.fromMap(Map<String, dynamic> map) {
     return WorkRevision(
+      startedAt: DateTime.tryParse(map['started_at'] ?? '')?.toLocal(),
+      endedAt: DateTime.tryParse(map['ended_at'] ?? '')?.toLocal(),
+      meterMachineId: map['meter_machine_id'],
+      serviceName: map['service_name'],
+      serviceNameHi: map['service_name_hi'],
+      requestId: map['client_request_id'],
       id: map['id'] as String,
       jobId: map['job_id'] as String,
       revisionVersion: (map['revision_version'] as int?) ?? 1,
@@ -258,6 +295,16 @@ class WorkRevision {
 }
 
 class ConfirmationRecord {
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'job_id': jobId,
+    'revision_id': revisionId,
+    'revision_version': revisionVersion,
+    'decision': decision,
+    'correction_note': correctionNote,
+    'confirmed_by_channel': 'operator_device',
+    'confirmed_at': confirmedAt.toUtc().toIso8601String(),
+  };
   final String id;
   final String jobId;
   final String revisionId;

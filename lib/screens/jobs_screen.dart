@@ -268,7 +268,7 @@ class _JobCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  StatusBadge(status: job.status),
+                  Flexible(child: StatusBadge(status: job.status)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -361,7 +361,7 @@ class _JobCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '${job.savedAreaAcres.toStringAsFixed(2)} ${s.acres}',
+                    '${(job.latestRevision?.actualAcres ?? job.savedAreaAcres).toStringAsFixed(2)} ${s.acres}',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,

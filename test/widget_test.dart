@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _LostResponseRepository extends SeededOperatorRepository {
+  _LostResponseRepository({required super.storage});
   bool loseResponse = true;
 
   @override
@@ -46,7 +47,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final repository = _LostResponseRepository();
+      final prefs = await SharedPreferences.getInstance();
+      SeededOperatorRepository repository = _LostResponseRepository(
+        storage: prefs,
+      );
       Future<void> launch() async {
         await tester.pumpWidget(
           DhartiOperatorApp(repository: repository, draftStore: DraftStore()),
@@ -84,7 +88,10 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(1), '60');
       await tap('Save');
       await tester.pumpWidget(const SizedBox.shrink());
+      await prefs.reload();
+      repository = SeededOperatorRepository(storage: prefs);
       await launch();
+      await tap('Sign In');
       await tap('Tractor + Rotavator');
       expect(find.text('In Progress'), findsOneWidget);
       expect(find.textContaining('Start Hour Meter: 1246.75'), findsOneWidget);

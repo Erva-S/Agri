@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
@@ -28,7 +30,10 @@ Future<void> main() async {
     );
     repository = SupabaseOperatorRepository(Supabase.instance.client);
   } else {
-    repository = SeededOperatorRepository();
+    repository = SeededOperatorRepository(
+      storage: await SharedPreferences.getInstance(),
+      photoDirectory: await getApplicationSupportDirectory(),
+    );
   }
 
   runApp(

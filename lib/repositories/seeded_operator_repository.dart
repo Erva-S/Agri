@@ -1,16 +1,148 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:uuid/uuid.dart';
 
 import '../models/operator_models.dart';
 import 'operator_repository.dart';
 
-/// In-memory seeded repository used when Supabase credentials are not yet
-/// configured. Mirrors every validation, idempotency, revision-history, and
-/// breakdown-pause rule of the Postgres backend.
+/// Demo data stays independent of Supabase. Tests can omit local storage.
 class SeededOperatorRepository implements OperatorRepository {
-  SeededOperatorRepository() {
+  SeededOperatorRepository({SharedPreferences? storage, this.photoDirectory})
+    : _storage = storage {
     _seedData();
+    if (storage != null) _restoreDemoJobs(storage);
+  }
+
+  final Directory? photoDirectory;
+  File? _photoFile(String path) {
+    if (photoDirectory == null ||
+        !RegExp(r'^op-demo-0001/job-[0-9]+/[a-f0-9-]+$').hasMatch(path)) {
+      return null;
+    }
+    return File('${photoDirectory!.path}/$path');
+  }
+
+  Future<Uint8List?> readPhoto(String path) async {
+    final file = _photoFile(path);
+    if (file != null) return file.readAsBytes();
+    return localPhotoBytes[path];
+  }
+
+  final SharedPreferences? _storage;
+  static const _prefix = 'dharti_demo_v1_';
+
+  void _restoreDemoJobs(SharedPreferences storage) {
+    for (final job in _jobs.values.toList()) {
+      if (job.operatorId != demoOperatorId) continue;
+      final raw = storage.getString('$_prefix${job.id}');
+      if (raw == null) continue;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final work = WorkLog.fromMap(data['work']);
+      final fills = (data['fuel'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(FuelLog.fromMap)
+          .toList();
+      final stops = (data['downtime'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(DowntimeLog.fromMap)
+          .toList();
+      _handledRequestIds.addAll((data['requests'] as List).cast<String>());
+      _jobs[job.id] = job.copyWith(
+        status: data['status'] ?? 'in_progress',
+        revisions: ((data['revisions'] ?? []) as List)
+            .cast<Map<String, dynamic>>()
+            .map(WorkRevision.fromMap)
+            .toList(),
+        confirmations: ((data['confirmations'] ?? []) as List)
+            .cast<Map<String, dynamic>>()
+            .map(ConfirmationRecord.fromMap)
+            .toList(),
+        workLog: work,
+        fuelLogs: fills,
+        downtimeLogs: stops,
+        equipment: job.equipment
+            .map(
+              (m) => m.id == job.primaryMachine.id
+                  ? m.copyWith(
+                      status: data['status'] == 'completed'
+                          ? 'available'
+                          : 'in_use',
+                      lastMeterReading:
+                          work.endMeterReading ?? work.startMeterReading,
+                    )
+                  : m,
+            )
+            .toList(),
+      );
+    }
+  }
+
+  // A single write keeps each job's confirmed entries and retry IDs together.
+  Future<void> _saveDemoJob(OperatorJob job, String requestId) async {
+    final storage = _storage;
+    if (storage != null) {
+      final key = '$_prefix${job.id}';
+      final old = storage.getString(key);
+      final requests = old == null
+          ? <String>[]
+          : (jsonDecode(old)['requests'] as List).cast<String>();
+      final work = job.workLog!;
+      final data = jsonEncode({
+        'requests': [...requests, requestId],
+        'status': job.status,
+        'revisions': job.revisions.map((r) => r.toMap()).toList(),
+        'confirmations': job.confirmations.map((c) => c.toMap()).toList(),
+        'work': {
+          'meter_machine_id': work.meterMachineId ?? job.primaryMachine.id,
+          'end_meter_reading': work.endMeterReading,
+          'ended_at': work.endedAt?.toUtc().toIso8601String(),
+          'meter_hours': work.meterHours,
+          'actual_acres': work.actualAcres,
+          'work_notes': work.workNotes,
+          'completion_photo_path': work.completionPhotoPath,
+          'current_revision_version': work.currentRevisionVersion,
+          'start_meter_reading': work.startMeterReading,
+          'started_at': work.startedAt.toUtc().toIso8601String(),
+          'billing_unit_snapshot': work.billingUnitSnapshot,
+          'total_downtime_minutes': job.totalDowntimeMinutes,
+        },
+        'fuel': [
+          for (final f in job.fuelLogs)
+            {
+              'id': f.id,
+              'job_id': job.id,
+              'machine_id': f.machineId,
+              'litres': f.litres,
+              'filled_at': f.filledAt.toUtc().toIso8601String(),
+              'cost_inr': f.costInr,
+              'note': f.note,
+            },
+        ],
+        'downtime': [
+          for (final d in job.downtimeLogs)
+            {
+              'id': d.id,
+              'job_id': job.id,
+              'machine_id': d.machineId,
+              'reason': d.reason,
+              'duration_minutes': d.durationMinutes,
+              'started_at': d.startedAt.toUtc().toIso8601String(),
+              'notes': d.notes,
+            },
+        ],
+      });
+      if (!await storage.setString(key, data)) {
+        throw const OperatorException(
+          'Could not save demo data on this device. Retry.',
+        );
+      }
+    }
+    _jobs[job.id] = job;
+    _handledRequestIds.add(requestId);
   }
 
   static const String demoOperatorId = 'op-demo-0001';
@@ -411,16 +543,18 @@ class SeededOperatorRepository implements OperatorRepository {
         )
         .toList();
 
-    _jobs[jobId] = job.copyWith(
-      status: 'in_progress',
-      equipment: updatedEquip,
-      workLog: WorkLog(
-        startMeterReading: rounded,
-        startedAt: startedAt,
-        billingUnitSnapshot: job.billingUnit,
+    await _saveDemoJob(
+      job.copyWith(
+        status: 'in_progress',
+        equipment: updatedEquip,
+        workLog: WorkLog(
+          startMeterReading: rounded,
+          startedAt: startedAt,
+          billingUnitSnapshot: job.billingUnit,
+        ),
       ),
+      clientRequestId,
     );
-    _handledRequestIds.add(clientRequestId);
   }
 
   @override
@@ -458,25 +592,27 @@ class SeededOperatorRepository implements OperatorRepository {
     final list = [log, ...job.downtimeLogs];
     final total = list.fold<int>(0, (s, e) => s + e.durationMinutes);
     final work = job.workLog;
-    _jobs[jobId] = job.copyWith(
-      downtimeLogs: list,
-      workLog: work == null
-          ? null
-          : WorkLog(
-              startMeterReading: work.startMeterReading,
-              startedAt: work.startedAt,
-              endMeterReading: work.endMeterReading,
-              endedAt: work.endedAt,
-              actualAcres: work.actualAcres,
-              workNotes: work.workNotes,
-              completionPhotoPath: work.completionPhotoPath,
-              meterHours: work.meterHours,
-              totalDowntimeMinutes: total,
-              billingUnitSnapshot: work.billingUnitSnapshot,
-              currentRevisionVersion: work.currentRevisionVersion,
-            ),
+    await _saveDemoJob(
+      job.copyWith(
+        downtimeLogs: list,
+        workLog: work == null
+            ? null
+            : WorkLog(
+                startMeterReading: work.startMeterReading,
+                startedAt: work.startedAt,
+                endMeterReading: work.endMeterReading,
+                endedAt: work.endedAt,
+                actualAcres: work.actualAcres,
+                workNotes: work.workNotes,
+                completionPhotoPath: work.completionPhotoPath,
+                meterHours: work.meterHours,
+                totalDowntimeMinutes: total,
+                billingUnitSnapshot: work.billingUnitSnapshot,
+                currentRevisionVersion: work.currentRevisionVersion,
+              ),
+      ),
+      clientRequestId,
     );
-    _handledRequestIds.add(clientRequestId);
   }
 
   @override
@@ -514,8 +650,10 @@ class SeededOperatorRepository implements OperatorRepository {
       costInr: costInr == null ? null : _round2(costInr),
       note: note?.trim().isEmpty ?? true ? null : note!.trim(),
     );
-    _jobs[jobId] = job.copyWith(fuelLogs: [log, ...job.fuelLogs]);
-    _handledRequestIds.add(clientRequestId);
+    await _saveDemoJob(
+      job.copyWith(fuelLogs: [log, ...job.fuelLogs]),
+      clientRequestId,
+    );
   }
 
   @override
@@ -532,9 +670,14 @@ class SeededOperatorRepository implements OperatorRepository {
       );
     }
     final op = _requireOwnedJob(jobId).operatorId;
-    final path =
-        '$op/$jobId/${DateTime.now().millisecondsSinceEpoch}_$fileName';
-    localPhotoBytes[path] = bytes;
+    final path = '$op/$jobId/${_uuid.v4()}';
+    final file = _photoFile(path);
+    if (file == null) {
+      localPhotoBytes[path] = bytes;
+    } else {
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    }
     return path;
   }
 
@@ -544,6 +687,8 @@ class SeededOperatorRepository implements OperatorRepository {
   @override
   Future<WorkRevision> submitJobForConfirmation({
     required String jobId,
+    DateTime? endedAt,
+    int? expectedVersion,
     required double endMeterReading,
     required double actualAcres,
     String? workNotes,
@@ -551,14 +696,32 @@ class SeededOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     final job = _requireOwnedJob(jobId);
-    if (_handledRequestIds.contains(clientRequestId) &&
-        job.latestRevision != null) {
+    if (job.latestRevision?.requestId == clientRequestId &&
+        job.status == 'awaiting_farmer_confirmation') {
       return job.latestRevision!;
     }
     final work = job.workLog;
     if (work == null) {
       throw const OperatorException(
         'Start the job before submitting completion.',
+      );
+    }
+    if (job.status != 'in_progress' ||
+        (expectedVersion != null &&
+            expectedVersion != work.currentRevisionVersion)) {
+      throw const OperatorException('Work changed. Reopen the job.');
+    }
+    final end = endedAt ?? work.endedAt ?? DateTime.now();
+    if (end.isBefore(work.startedAt) ||
+        end.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
+      throw const OperatorException('End time must be between start and now.');
+    }
+    if ([
+      endMeterReading,
+      actualAcres,
+    ].any((v) => !v.isFinite || v >= 100000000 || v != _round2(v))) {
+      throw const OperatorException(
+        'Enter valid values with up to two decimals.',
       );
     }
     if (endMeterReading < work.startMeterReading) {
@@ -569,7 +732,8 @@ class SeededOperatorRepository implements OperatorRepository {
     if (actualAcres <= 0) {
       throw const OperatorException('Actual acres must be greater than zero.');
     }
-    if (completionPhotoPath.trim().isEmpty) {
+    if (!completionPhotoPath.startsWith('${job.operatorId}/$jobId/') ||
+        await readPhoto(completionPhotoPath) == null) {
       throw const OperatorException(
         'Please attach a photo of the completed field.',
       );
@@ -582,7 +746,16 @@ class SeededOperatorRepository implements OperatorRepository {
     final nextVersion =
         (job.revisions.isEmpty ? 0 : job.revisions.first.revisionVersion) + 1;
 
+    if (_jobs[jobId] != job) {
+      throw const OperatorException('Reopen the updated job.');
+    }
     final rev = WorkRevision(
+      startedAt: work.startedAt,
+      endedAt: end,
+      requestId: clientRequestId,
+      serviceName: job.serviceName,
+      serviceNameHi: job.serviceNameHi,
+      meterMachineId: work.meterMachineId ?? job.primaryMachine.id,
       id: _uuid.v4(),
       jobId: jobId,
       revisionVersion: nextVersion,
@@ -593,7 +766,7 @@ class SeededOperatorRepository implements OperatorRepository {
       actualAcres: roundedAcres,
       workNotes: workNotes?.trim().isEmpty ?? true ? null : workNotes!.trim(),
       completionPhotoPath: completionPhotoPath,
-      billingUnitSnapshot: job.billingUnit,
+      billingUnitSnapshot: work.billingUnitSnapshot,
       submittedAt: DateTime.now(),
     );
 
@@ -605,25 +778,28 @@ class SeededOperatorRepository implements OperatorRepository {
         )
         .toList();
 
-    _jobs[jobId] = job.copyWith(
-      status: 'awaiting_farmer_confirmation',
-      equipment: updatedEquip,
-      workLog: WorkLog(
-        startMeterReading: work.startMeterReading,
-        startedAt: work.startedAt,
-        endMeterReading: roundedEnd,
-        endedAt: DateTime.now(),
-        actualAcres: roundedAcres,
-        workNotes: rev.workNotes,
-        completionPhotoPath: completionPhotoPath,
-        meterHours: meterHours,
-        totalDowntimeMinutes: totalDowntime,
-        billingUnitSnapshot: job.billingUnit,
-        currentRevisionVersion: nextVersion,
+    await _saveDemoJob(
+      job.copyWith(
+        status: 'awaiting_farmer_confirmation',
+        equipment: updatedEquip,
+        workLog: WorkLog(
+          startMeterReading: work.startMeterReading,
+          startedAt: work.startedAt,
+          endMeterReading: roundedEnd,
+          endedAt: end,
+          meterMachineId: rev.meterMachineId,
+          actualAcres: roundedAcres,
+          workNotes: rev.workNotes,
+          completionPhotoPath: completionPhotoPath,
+          meterHours: meterHours,
+          totalDowntimeMinutes: totalDowntime,
+          billingUnitSnapshot: job.billingUnit,
+          currentRevisionVersion: nextVersion,
+        ),
+        revisions: [rev, ...job.revisions],
       ),
-      revisions: [rev, ...job.revisions],
+      clientRequestId,
     );
-    _handledRequestIds.add(clientRequestId);
     return rev;
   }
 
@@ -635,8 +811,21 @@ class SeededOperatorRepository implements OperatorRepository {
     String? correctionNote,
     required String clientRequestId,
   }) async {
-    if (_handledRequestIds.contains(clientRequestId)) return;
     final job = _requireOwnedJob(jobId);
+    if (job.confirmations.any(
+      (c) => c.revisionId == revisionId && c.decision == decision,
+    )) {
+      return;
+    }
+    if (job.status != 'awaiting_farmer_confirmation' ||
+        job.latestRevision?.id != revisionId ||
+        !['confirmed', 'correction_requested'].contains(decision) ||
+        (decision == 'correction_requested' &&
+            (correctionNote ?? '').trim().isEmpty)) {
+      throw const OperatorException(
+        'Check the review version and correction reason.',
+      );
+    }
     final rev = job.revisions.firstWhere(
       (r) => r.id == revisionId,
       orElse: () => throw const OperatorException('Work revision not found.'),
@@ -663,12 +852,14 @@ class SeededOperatorRepository implements OperatorRepository {
               .toList()
         : job.equipment;
 
-    _jobs[jobId] = job.copyWith(
-      status: isConfirmed ? 'completed' : 'in_progress',
-      equipment: updatedEquip,
-      confirmations: [conf, ...job.confirmations],
+    await _saveDemoJob(
+      job.copyWith(
+        status: isConfirmed ? 'completed' : 'in_progress',
+        equipment: updatedEquip,
+        confirmations: [conf, ...job.confirmations],
+      ),
+      clientRequestId,
     );
-    _handledRequestIds.add(clientRequestId);
   }
 
   @override

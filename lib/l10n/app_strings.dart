@@ -49,7 +49,7 @@ class AppStrings {
       case 'in_progress':
         return t('In Progress', 'चालू है');
       case 'awaiting_farmer_confirmation':
-        return t('Awaiting Confirmation', 'किसान पुष्टि बाकी');
+        return t('Awaiting Farmer Confirmation', 'किसान पुष्टि बाकी');
       case 'completed':
         return t('Completed', 'पूरा हुआ');
       case 'paused':
@@ -89,7 +89,7 @@ class AppStrings {
   String get retry => t('Retry', 'पुनः प्रयास करें');
   String get submit => t('Submit', 'जमा करें');
   String get cancel => t('Cancel', 'रद्द करें');
-  String get confirm => t('Confirm', 'पुष्टि करें');
+  String get confirm => t('Confirm Work', 'काम की पुष्टि करें');
   String get requestCorrection => t('Request Correction', 'सुधार मांगें');
   String get takePhoto => t('Take Photo', 'फोटो लें');
   String get choosePhoto => t('Choose from Gallery', 'गैलरी से चुनें');

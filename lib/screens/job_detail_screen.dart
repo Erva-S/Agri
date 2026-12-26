@@ -277,7 +277,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             ),
                           ),
                         ),
-                        StatusBadge(status: _job.status),
+                        Flexible(child: StatusBadge(status: _job.status)),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -612,6 +612,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                           value:
                               '${_job.workLog!.startMeterReading.toStringAsFixed(2)} hrs',
                         ),
+                        if (_job.workLog!.actualAcres != null)
+                          _InfoLine(
+                            label: s.t('Area covered', 'पूरा क्षेत्रफल'),
+                            value:
+                                '${_job.workLog!.actualAcres!.toStringAsFixed(2)} ${s.acres}',
+                          ),
                         if (_job.workLog!.endMeterReading != null)
                           _InfoLine(
                             label: s.endMeter,
@@ -656,6 +662,23 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ),
               ),
             ],
+            for (final rev in _job.revisions)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FarmerReviewScreen(
+                      job: _job,
+                      revision: rev,
+                      repository: widget.repository,
+                      readOnly: true,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.history),
+                label: Text(
+                  '${s.t("View work", "काम देखें")} v${rev.revisionVersion} · ${rev.actualAcres.toStringAsFixed(2)} ${s.acres}',
+                ),
+              ),
             if (_job.confirmations.isNotEmpty) ...[
               const SizedBox(height: 12),
               Card(
@@ -664,9 +687,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Confirmation History',
-                        style: TextStyle(
+                      Text(
+                        s.t('Confirmation History', 'पुष्टि का इतिहास'),
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
@@ -676,7 +699,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         (c) => Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
                           child: Text(
-                            '• v${c.revisionVersion}: ${c.decision} (${timeFmt.format(c.confirmedAt)})${c.correctionNote != null ? ' — ${c.correctionNote}' : ''}',
+                            '• v${c.revisionVersion}: ${c.decision == "confirmed" ? s.t("Confirmed on device", "फ़ोन पर पुष्टि हुई") : s.t("Correction requested", "सुधार माँगा गया")} (${timeFmt.format(c.confirmedAt)})${c.correctionNote != null ? ' — ${c.correctionNote}' : ''}',
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),

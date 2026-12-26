@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:uuid/uuid.dart';
+import 'package:mime/mime.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
@@ -23,14 +25,14 @@ class SupabaseOperatorRepository implements OperatorRepository {
       machine_id, role_label, is_primary,
       machines ( id, machine_code, name, category, make_model, registration_no, last_meter_reading, meter_unit, status )
     ),
-    job_work_logs (
+    job_work_logs (meter_machine_id,
       start_meter_reading, started_at, end_meter_reading, ended_at,
       actual_acres, work_notes, completion_photo_path, meter_hours,
       total_downtime_minutes, billing_unit_snapshot, current_revision_version
     ),
     job_downtime_logs ( id, job_id, machine_id, reason, duration_minutes, started_at, notes ),
     job_fuel_logs ( id, job_id, machine_id, litres, filled_at, cost_inr, note ),
-    job_work_revisions (
+    job_work_revisions (started_at, ended_at, service_name, service_name_hi, meter_machine_id, client_request_id,
       id, job_id, revision_version, start_meter_reading, end_meter_reading,
       meter_hours, total_downtime_minutes, actual_acres, work_notes,
       completion_photo_path, billing_unit_snapshot, submitted_at
@@ -232,19 +234,19 @@ class SupabaseOperatorRepository implements OperatorRepository {
         isPermissionDenied: true,
       );
     }
-    final sanitized = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final type = lookupMimeType('', headerBytes: bytes);
+    if (!const ['image/jpeg', 'image/png', 'image/webp'].contains(type)) {
+      throw const OperatorException('Choose a JPEG, PNG or WebP field photo.');
+    }
     final objectPath =
-        '$uid/$jobId/${DateTime.now().millisecondsSinceEpoch}_$sanitized';
+        '$uid/$jobId/${const Uuid().v4()}.${extensionFromMime(type!)}';
     try {
       await _client.storage
           .from(AppConfig.fieldPhotosBucket)
           .uploadBinary(
             objectPath,
             bytes,
-            fileOptions: const FileOptions(
-              contentType: 'image/jpeg',
-              upsert: true,
-            ),
+            fileOptions: FileOptions(contentType: type, upsert: false),
           );
       return objectPath;
     } on StorageException catch (e) {
@@ -267,6 +269,8 @@ class SupabaseOperatorRepository implements OperatorRepository {
   @override
   Future<WorkRevision> submitJobForConfirmation({
     required String jobId,
+    DateTime? endedAt,
+    int? expectedVersion,
     required double endMeterReading,
     required double actualAcres,
     String? workNotes,
@@ -274,11 +278,13 @@ class SupabaseOperatorRepository implements OperatorRepository {
     required String clientRequestId,
   }) async {
     try {
-      await _client.rpc(
+      final response = await _client.rpc(
         'submit_job_for_confirmation',
         params: {
           'p_job_id': jobId,
           'p_end_meter': endMeterReading,
+          'p_ended_at': endedAt?.toUtc().toIso8601String(),
+          'p_expected_version': expectedVersion ?? 0,
           'p_actual_acres': actualAcres,
           'p_work_notes': workNotes,
           'p_completion_photo_path': completionPhotoPath,
@@ -287,7 +293,9 @@ class SupabaseOperatorRepository implements OperatorRepository {
       );
       final job = await fetchJobById(jobId);
       final rev = job.latestRevision;
-      if (rev == null) {
+      if (rev == null ||
+          rev.id != response['revision_id'] ||
+          job.status != 'awaiting_farmer_confirmation') {
         throw const OperatorException('Revision could not be loaded.');
       }
       return rev;

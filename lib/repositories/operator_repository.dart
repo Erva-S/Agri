@@ -72,6 +72,8 @@ abstract class OperatorRepository {
 
   Future<WorkRevision> submitJobForConfirmation({
     required String jobId,
+    DateTime? endedAt,
+    int? expectedVersion,
     required double endMeterReading,
     required double actualAcres,
     String? workNotes,

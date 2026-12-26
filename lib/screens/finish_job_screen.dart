@@ -1,4 +1,9 @@
 import 'dart:typed_data';
+import 'dart:io';
+
+import 'package:intl/intl.dart';
+
+import '../widgets/field_photo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -46,13 +51,18 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
   String? _submitError;
   late String _submitRequestId;
 
-  String get _draftKey => 'finish_${widget.job.id}';
+  DateTime? _endedAt;
+  String? _pendingFile;
+  bool _restoring = true;
+  String get _draftKey =>
+      'finish_${widget.job.operatorId}_${widget.job.id}_${widget.job.workLog?.currentRevisionVersion}';
 
   @override
   void initState() {
     super.initState();
     _submitRequestId = _uuid.v4();
     final work = widget.job.workLog;
+    _endedAt = work?.endedAt;
     _endMeterCtrl = TextEditingController(
       text: work?.endMeterReading?.toString() ?? '',
     );
@@ -80,34 +90,74 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
 
   Future<void> _restoreDraft() async {
     final draft = await widget.draftStore.loadDraft(_draftKey);
-    if (draft == null || !mounted) return;
+    if (!mounted) return;
+    if (draft != null) {
+      _endMeterCtrl.text = draft['end_meter'] ?? '';
+      _acresCtrl.text = draft['acres'] ?? '';
+      _notesCtrl.text = draft['notes'] ?? '';
+      _submitRequestId = draft['request_id'] ?? _submitRequestId;
+      _endedAt = DateTime.tryParse(draft['ended_at'] ?? '')?.toLocal();
+      _uploadedPhotoPath = draft['uploaded_photo_path'];
+      _pendingFile = draft['pending_file'];
+      _uploadState = _uploadedPhotoPath == null ? 'idle' : 'saved';
+      if (_pendingFile != null) {
+        try {
+          _photoBytes = await File(_pendingFile!).readAsBytes();
+          _photoFileName = _pendingFile!.split('/').last;
+          _uploadError = 'Retry the pending field photo upload.';
+        } on FileSystemException {
+          _uploadError = 'Select the photo again to upload it.';
+        }
+        _uploadState = 'failed';
+      }
+    }
+    if (mounted) setState(() => _restoring = false);
+  }
+
+  Future<void> _pickEnd() async {
+    final now = DateTime.now();
+    final start = widget.job.workLog!.startedAt;
+    if (start.isAfter(now)) {
+      setState(
+        () => _submitError =
+            'The start time is later than the current device time.',
+      );
+      return;
+    }
+    final initial = (_endedAt == null || _endedAt!.isAfter(now))
+        ? now
+        : _endedAt!;
+    final day = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: start,
+      lastDate: now,
+    );
+    if (!mounted || day == null) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (!mounted || time == null) return;
+    final end = DateTime(day.year, day.month, day.day, time.hour, time.minute);
     setState(() {
-      if ((draft['end_meter'] as String?)?.isNotEmpty == true) {
-        _endMeterCtrl.text = draft['end_meter'] as String;
-      }
-      if ((draft['acres'] as String?)?.isNotEmpty == true) {
-        _acresCtrl.text = draft['acres'] as String;
-      }
-      if ((draft['notes'] as String?)?.isNotEmpty == true) {
-        _notesCtrl.text = draft['notes'] as String;
-      }
-      if ((draft['request_id'] as String?)?.isNotEmpty == true) {
-        _submitRequestId = draft['request_id'] as String;
-      }
-      if ((draft['uploaded_photo_path'] as String?)?.isNotEmpty == true) {
-        _uploadedPhotoPath = draft['uploaded_photo_path'] as String;
-        _uploadState = 'saved';
-      }
+      _endedAt = end.isBefore(start) && start.difference(end).inSeconds < 60
+          ? start
+          : end;
     });
+    _persistDraft();
   }
 
   void _persistDraft() {
+    if (_restoring) return;
     widget.draftStore.saveDraft(_draftKey, {
       'end_meter': _endMeterCtrl.text,
       'acres': _acresCtrl.text,
       'notes': _notesCtrl.text,
       'request_id': _submitRequestId,
-      'uploaded_photo_path': _uploadedPhotoPath ?? '',
+      'uploaded_photo_path': _uploadedPhotoPath,
+      'pending_file': _pendingFile,
+      'ended_at': _endedAt?.toUtc().toIso8601String(),
     });
   }
 
@@ -122,12 +172,14 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       setState(() {
+        _pendingFile = file.path;
         _photoBytes = bytes;
         _photoFileName = file.name.isEmpty ? 'field_photo.jpg' : file.name;
         _uploadedPhotoPath = null;
         _uploadState = 'pending';
         _uploadError = null;
       });
+      _persistDraft();
       await _uploadPhoto();
     } catch (e) {
       if (!mounted) return;
@@ -152,6 +204,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
       );
       if (!mounted) return;
       setState(() {
+        _pendingFile = null;
         _uploadedPhotoPath = path;
         _uploadState = 'saved';
       });
@@ -180,6 +233,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
       });
       return;
     }
+    _persistDraft();
     setState(() {
       _submitting = true;
       _submitError = null;
@@ -191,25 +245,32 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
       final revision = await widget.repository.submitJobForConfirmation(
         jobId: widget.job.id,
         endMeterReading: endMeter,
+        endedAt: _endedAt,
+        expectedVersion: widget.job.workLog!.currentRevisionVersion,
         actualAcres: acres,
         workNotes: _notesCtrl.text.trim(),
         completionPhotoPath: _uploadedPhotoPath!,
         clientRequestId: _submitRequestId,
       );
-      await widget.draftStore.clearDraft(_draftKey);
       if (!mounted) return;
       final refreshed = await widget.repository.fetchJobById(widget.job.id);
       if (!mounted) return;
-      await Navigator.of(context).pushReplacement(
+      if (refreshed.latestRevision?.id != revision.id ||
+          refreshed.status != 'awaiting_farmer_confirmation') {
+        throw const OperatorException('The job changed. Reopen it.');
+      }
+      await widget.draftStore.clearDraft(_draftKey);
+      if (!mounted) return;
+      await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => FarmerReviewScreen(
             job: refreshed,
             revision: revision,
             repository: widget.repository,
-            localPhotoBytes: _photoBytes,
           ),
         ),
       );
+      if (mounted) Navigator.pop(context);
     } on OperatorException catch (e) {
       if (mounted) setState(() => _submitError = e.message);
     } catch (e) {
@@ -222,6 +283,15 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    if (_restoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final job = widget.job;
+    final meter =
+        job.equipment
+            .where((m) => m.id == job.workLog?.meterMachineId)
+            .firstOrNull ??
+        job.hourMeter;
     final startMeter = widget.job.workLog?.startMeterReading ?? 0;
     final parsedEnd = double.tryParse(_endMeterCtrl.text.trim());
     final derivedHours = (parsedEnd != null && parsedEnd >= startMeter)
@@ -250,7 +320,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${s.startMeter}: ${startMeter.toStringAsFixed(2)} hrs',
+                      '${meter?.name ?? "Machine"} · ${s.startMeter}: ${startMeter.toStringAsFixed(2)} hrs',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -289,8 +359,25 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                 ),
               ),
             ),
+            if (job.confirmations.firstOrNull?.decision ==
+                'correction_requested')
+              Text(
+                '${s.requestCorrection} · ${job.confirmations.first.correctionNote}',
+                style: const TextStyle(color: AppTheme.dangerRed),
+              ),
+            Text(
+              '${s.t("Saved field size", "खेत का दर्ज क्षेत्रफल")}: ${job.savedAreaAcres.toStringAsFixed(2)} ${s.acres}',
+            ),
+            OutlinedButton.icon(
+              onPressed: _submitting ? null : _pickEnd,
+              icon: const Icon(Icons.schedule),
+              label: Text(
+                '${s.t("Work ended", "काम समाप्त")} · ${_endedAt == null ? s.t("At submission", "जमा करते समय") : DateFormat("d MMM, h:mm a").format(_endedAt!)}',
+              ),
+            ),
             const SizedBox(height: 16),
             TextFormField(
+              enabled: !_submitting,
               controller: _endMeterCtrl,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
@@ -301,6 +388,10 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
               ),
               onChanged: (_) => setState(() {}),
               validator: (v) {
+                if (!RegExp(r'^[0-9]{1,8}([.][0-9]{1,2})?$')
+                    .hasMatch(v?.trim() ?? '')) {
+                  return 'Use up to two decimals';
+                }
                 final num = double.tryParse(v?.trim() ?? '');
                 if (num == null) return 'Enter a valid reading';
                 if (num < startMeter) {
@@ -311,6 +402,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
             ),
             const SizedBox(height: 14),
             TextFormField(
+              enabled: !_submitting,
               controller: _acresCtrl,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
@@ -323,6 +415,10 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                 suffixText: s.acres,
               ),
               validator: (v) {
+                if (!RegExp(r'^[0-9]{1,8}([.][0-9]{1,2})?$')
+                    .hasMatch(v?.trim() ?? '')) {
+                  return 'Use up to two decimals';
+                }
                 final num = double.tryParse(v?.trim() ?? '');
                 if (num == null || num <= 0) {
                   return 'Enter acres greater than 0';
@@ -332,6 +428,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
             ),
             const SizedBox(height: 14),
             TextFormField(
+              enabled: !_submitting,
               controller: _notesCtrl,
               maxLines: 3,
               decoration: InputDecoration(
@@ -349,11 +446,13 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          s.t('Completed Field Photo', 'पूरे खेत की फोटो'),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                        Expanded(
+                          child: Text(
+                            s.t('Completed Field Photo', 'पूरे खेत की फोटो'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         if (_uploadState != 'idle')
@@ -374,30 +473,10 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                       const SizedBox(height: 10),
                     ] else if (_uploadedPhotoPath != null &&
                         _uploadedPhotoPath!.isNotEmpty) ...[
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.check_circle,
-                              color: AppTheme.primaryGreen,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Photo uploaded: ${_uploadedPhotoPath!.split('/').last}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      FieldPhoto(
+                        key: ValueKey(_uploadedPhotoPath),
+                        path: _uploadedPhotoPath!,
+                        repository: widget.repository,
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -411,7 +490,10 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
-                        onPressed: _uploadPhoto,
+                        onPressed:
+                            _photoBytes == null || _uploadState == "pending"
+                            ? null
+                            : _uploadPhoto,
                         icon: const Icon(Icons.refresh),
                         label: Text(s.retry),
                       ),
@@ -421,7 +503,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: _uploadState == 'pending'
+                            onPressed: _submitting || _uploadState == 'pending'
                                 ? null
                                 : () => _pickPhoto(ImageSource.camera),
                             icon: const Icon(Icons.camera_alt_outlined),
@@ -431,7 +513,7 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: _uploadState == 'pending'
+                            onPressed: _submitting || _uploadState == 'pending'
                                 ? null
                                 : () => _pickPhoto(ImageSource.gallery),
                             icon: const Icon(Icons.photo_library_outlined),
