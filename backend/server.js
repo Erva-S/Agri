@@ -21,12 +21,14 @@ function publicOrigin(value) {
 
 const {createConversation} = require('./conversation')
 
-function createApp(env = process.env, connect = twilio, understand, db=require('./registrations')(), services={}) {
+function createApp(env = process.env, connect = twilio, understand, db, services={}) {
   const app = express()
   const registrations=new Map()
-  if(env.REGISTRATION_STORE && !['sqlite','supabase'].includes(env.REGISTRATION_STORE))
+  if(env.REGISTRATION_STORE && !['sqlite','supabase','mobile'].includes(env.REGISTRATION_STORE))
     throw Error('Invalid REGISTRATION_STORE')
-  const cloud=env.REGISTRATION_STORE==='supabase'
+  const mobileMode=env.REGISTRATION_STORE==='mobile' || env.OPENWA_QUEUE_ONLY==='true'
+  db ||= mobileMode ? require('./mobile/registrations')(env) : require('./registrations')()
+  const cloud=!mobileMode && env.REGISTRATION_STORE==='supabase'
   const store=cloud && (services.store || require('./supabase')(env))
   const auth=cloud && require('./farmer-auth')(app,store,env)
   const wa=services.wa || require('./openwa')(env)
@@ -37,6 +39,7 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
   const respond=createConversation(env.SARVAM_API_KEY, understand,(id,name,village,locale,consent)=>{
     const entry=registrations.get(id)
     if(!entry) throw Error('Registration session expired')
+    if(mobile) return mobile.save(id,entry,name,village,locale)
     if(cloud) jobs.confirm(id,entry.phone,name,village,locale,consent)
     else db.save(id,entry.phone,name,village,locale,entry.last4)
   })
@@ -50,6 +53,7 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
 
   // Only this sub-app is exposed by the development tunnel.
   app.webhooks = express()
+  const mobile=mobileMode && require('./mobile/api')(app,env,db,valid,origin)
   // A stale Quick Tunnel can still resolve but point at a different process.
   const instanceId=randomBytes(16).toString('hex')
   app.webhooks.post('/api/voice-health',(req,res)=>{
@@ -103,13 +107,13 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       let phone=registrations.get(id)?.phone
       if(!phone && signature && req.body.Direction==='inbound'){
         phone=req.body.From
-        if(mode==='trial' && phone!==verified) return res.sendStatus(403)
+        if(mode==='trial' && !trialRecipients.includes(phone)) return res.sendStatus(403)
       }
       if(!valid(phone)) return res.sendStatus(403)
       registrations.set(id,{phone})
       setTimeout(()=>registrations.delete(id),12*60*1000).unref()
       // Always interview the verified demo number from the beginning.
-      try{profile={phone,farmer:phone===verified ? null : await store.find(phone)}}
+      try{profile={phone,farmer:trialRecipients.includes(phone) ? null : await store.find(phone)}}
       catch{
         const error=new twilio.twiml.VoiceResponse()
         error.say('Registration is temporarily unavailable. Please call again later.')
@@ -124,7 +128,12 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
     }
     res.type('text/xml').send(xml)
   })
-  app.use(app.webhooks)
+  app.webhooks.all(['/api/health','/api/call','/api/call/status'], (req,res) =>
+    res.status(404).json({error:'Webhook listener only. Point BACKEND_URL at the Dharti app server.'}))
+  app.use((req,res,next) => {
+    if (['/api/health','/api/call','/api/call/status'].includes(req.path)) return next()
+    return app.webhooks(req,res,next)
+  })
   if(cloud) require('./admin')(app,store,wa,env)
   if(cloud && store.api) app.rentals=require('./rentals')(app,store,auth,wa,env,db.connection)
   app.use(express.static(path.join(__dirname,'..','web')))
@@ -136,6 +145,8 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
   }), express.json({limit:'2kb'}), async (req,res)=>{
     const {phone:to,consent,aadhaarLast4=''} = req.body || {}
     const fail = (status,error)=>res.status(status).json({error})
+    if(req.body?.mobileSignIn && !mobile)
+      return fail(503,'This server does not have mobile sign-in enabled. Check the backend configuration.')
     if(req.body?.signIn && (!cloud || !['manual','voice'].includes(req.body.signIn)))
       return fail(400,'Farmer sign-in requires the Supabase backend.')
     if (!valid(to)) return fail(400,'Enter a valid phone number with country code.')
@@ -144,21 +155,6 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
     if(typeof aadhaarLast4!=='string' || (aadhaarLast4!=='' && !/^\d{4}$/.test(aadhaarLast4)))
       return fail(400,'Enter only the last four digits or leave the field blank.')
     if (!sid || !token || !valid(from) || !['trial','paid'].includes(mode)
-      || (mode==='trial' && !valid(verified)))
-      return fail(503,'Check Twilio credentials, mode and phone numbers in .env, then restart.')
-    if (mode==='trial' && to!==verified)
-      return fail(403,'Use the verified recipient configured for this trial.')
-    if (!origin) return fail(503,'Set PUBLIC_BASE_URL to your public HTTPS origin in .env and restart.')
-    if (pending.has(to)) return fail(429,'A call was already requested. Wait one minute.')
-    windowMs: 60000, limit: 5, message: { error: 'Too many requests. Wait one minute and try again.' }
-  }), express.json({ limit: '2kb' }), async (req, res) => {
-    const { phone: to, consent, aadhaarLast4 = '' } = req.body || {}
-    const fail = (status, error) => res.status(status).json({ error })
-    if (!valid(to)) return fail(400, 'Enter a valid phone number with country code.')
-    if (consent !== true) return fail(400, 'Please agree to receive the automated call.')
-    if (typeof aadhaarLast4 !== 'string' || (aadhaarLast4 !== '' && !/^\d{4}$/.test(aadhaarLast4)))
-      return fail(400, 'Enter only the last four digits or leave the field blank.')
-    if (!sid || !token || !valid(from) || !['trial', 'paid'].includes(mode)
       || (mode === 'trial' && !trialRecipients.every(valid)))
       return fail(503, 'Check Twilio credentials, mode and phone numbers in .env, then restart.')
     if (mode === 'trial' && !trialRecipients.includes(to))
@@ -173,6 +169,10 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
     try {
       // Twilio defaults to POST. Trial accounts restrict explicit parameters.
       const options = {from,to,url:origin + '/api/voice'}
+      const whatsappConsent=!!app.whatsapp && req.body.whatsappConsent===true
+      if(whatsappConsent) Object.assign(options,{
+        statusCallback:origin+'/api/call/ended',statusCallbackEvent:['completed'],statusCallbackMethod:'POST'
+      })
       if(cloud) options.statusCallback=origin+'/api/call-status'
       // The trial proxy can omit X-Twilio-Signature. Bind a random callback secret
       // to the CallSid returned by the authenticated outbound request.
@@ -180,19 +180,20 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       if (session) options.url+='?session='+session
       if (mode==='paid') options.method='POST'
       const call = await connect(sid,token,{timeout:15000}).calls.create(options)
-      registrations.set(call.sid,{phone:to,last4:aadhaarLast4 || null})
+      if(!call.sid) return fail(502,'Twilio did not confirm the call. Wait before retrying.')
+      registrations.set(call.sid,{phone:to,last4:aadhaarLast4 || null,whatsappConsent})
+      const loginToken=mobile ? mobile.start(call.sid) : undefined
       setTimeout(()=>registrations.delete(call.sid),12*60*1000).unref()
       if (session && call.sid) {
         trialSessions.set(call.sid,session)
         setTimeout(()=>trialSessions.delete(call.sid), 12*60*1000).unref()
       }
       const code=req.body.signIn ? auth.start(req,res,call.sid,to,req.body.signIn) : undefined
-      res.status(202).json({sid:call.sid,status:call.status,code,direct:req.body.signIn==='voice'&&!code||undefined})
+      res.status(202).json({sid:call.sid,status:call.status,loginToken,code,direct:req.body.signIn==='voice'&&!code||undefined})
     } catch (err) {
-      console.warn('Call request failed', {status:err.status, code:err.code})
-      if (mode==='trial' && err.status===400 && /trial accounts|disallowed parameters/i.test(err.message))
-        return fail(400,'Twilio rejected the custom call on this trial account. Check Try out Voice for supported templates and custom webhook access.')
-      console.warn('Call request failed', { status: err.status, code: err.code })
+      console.warn('Call request failed', { status: Number(err.status) || null, code: Number(err.code) || null })
+      if (mode === 'trial' && Number(err.code) === 573002)
+        return fail(403, 'Twilio rejected the trial caller ID. Match the Voice From and To pair in Try out Voice (573002).')
       if (mode === 'trial' && Number(err.code) === 21219)
         return fail(403, 'Twilio requires verification. Add this number in Try out Voice and enter the verification code there.')
       if (mode === 'trial' && err.status === 400 && /trial accounts|disallowed parameters/i.test(err.message))
@@ -215,6 +216,8 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
       setTimeout(()=>pending.delete(to),60000).unref()
     }
   })
+  app.all(['/api/call','/api/call/status'],(req,res)=>res.status(405).json({error:'Check the method and mobile sign-in configuration.'}))
+  app.use('/api/api/call',(req,res)=>res.status(404).json({error:'Remove the duplicate /api prefix from BACKEND_URL.'}))
   app.use((err,req,res,next)=>res.status(err.status || 500).json({error:'Unable to process the request.'}))
   return app
 }
@@ -224,6 +227,7 @@ if (require.main===module) {
   const webhookPort=Number(process.env.WEBHOOK_PORT || 3001)
   if(port===webhookPort) throw new Error('PORT and WEBHOOK_PORT must differ')
   const app=createApp()
+  app.whatsapp?.start?.()
   if(app.rentals){
     setInterval(app.rentals.deliver,4000).unref()
     if(process.env.OPENWA_ENABLED==='true')setInterval(app.rentals.poll,7000).unref()

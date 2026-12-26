@@ -220,6 +220,7 @@ class AiCallAuthService {
           'phone': phone,
           'consent': consent,
           'whatsappConsent': whatsappConsent,
+          'mobileSignIn': true,
           'aadhaarLast4': aadhaarLast4,
         });
       final res = await _client
