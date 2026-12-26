@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
@@ -8,7 +9,9 @@ import 'models/operator_models.dart';
 import 'repositories/operator_repository.dart';
 import 'repositories/seeded_operator_repository.dart';
 import 'repositories/supabase_operator_repository.dart';
+import 'screens/earnings_screen.dart';
 import 'screens/jobs_screen.dart';
+import 'screens/operator_home_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/rental/rental_home_screen.dart';
 import 'screens/sign_in_screen.dart';
@@ -33,7 +36,7 @@ Future<void> main() async {
   }
 
   runApp(
-    DhartiRentalApp(
+    DhartiOperatorApp(
       repository: repository,
       draftStore: draftStore,
       initialLocale: Locale(initialLang),
@@ -189,6 +192,8 @@ class _DhartiOperatorAppState extends State<DhartiOperatorApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) =>
+          MobileFirstShell(child: child ?? const SizedBox.shrink()),
       home: _checkingSession
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _profile == null
@@ -237,68 +242,102 @@ class _HomeShellState extends State<_HomeShell> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_index == 0 ? s.appTitle : s.navProfile),
-        leading: widget.onExitToRental != null
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: widget.onExitToRental,
-              )
-            : null,
-        actions: [
-          if (!widget.repository.isLiveBackend)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentAmber,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    'DEMO',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
+      appBar: _index == 0 || _index == 2
+          ? null
+          : AppBar(
+              title: Text(_index == 1 ? s.navJobs : s.navProfile),
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              leading: widget.onExitToRental != null
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: widget.onExitToRental,
+                    )
+                  : null,
+              actions: [
+                if (!widget.repository.isLiveBackend)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.accentAmber,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'DEMO',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _index,
-        children: [
-          JobsScreen(
-            repository: widget.repository,
-            draftStore: widget.draftStore,
-          ),
-          ProfileScreen(
-            profile: widget.profile,
-            repository: widget.repository,
-            onToggleLanguage: widget.onToggleLanguage,
-            onSignOut: widget.onSignOut,
-          ),
-        ],
+      body: SafeArea(
+        top: _index == 0 || _index == 2,
+        bottom: false,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            OperatorHomeScreen(
+              profile: widget.profile,
+              repository: widget.repository,
+              draftStore: widget.draftStore,
+              onOpenJobsTab: () => setState(() => _index = 1),
+            ),
+            JobsScreen(
+              repository: widget.repository,
+              draftStore: widget.draftStore,
+            ),
+            const EarningsScreen(),
+            ProfileScreen(
+              profile: widget.profile,
+              repository: widget.repository,
+              onToggleLanguage: widget.onToggleLanguage,
+              onSignOut: widget.onSignOut,
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.work_outline),
-            selectedIcon: const Icon(Icons.work),
-            label: s.navJobs,
+          const NavigationDestination(
+            icon: Icon(LucideIcons.house),
+            selectedIcon: Icon(LucideIcons.house, color: AppTheme.primaryGreen),
+            label: 'Home',
           ),
           NavigationDestination(
-            icon: const Icon(Icons.person_outline),
-            selectedIcon: const Icon(Icons.person),
+            icon: const Icon(LucideIcons.clipboardList),
+            selectedIcon: const Icon(
+              LucideIcons.clipboardList,
+              color: AppTheme.primaryGreen,
+            ),
+            label: s.navJobs,
+          ),
+          const NavigationDestination(
+            icon: Icon(LucideIcons.trendingUp),
+            selectedIcon: Icon(
+              LucideIcons.trendingUp,
+              color: AppTheme.primaryGreen,
+            ),
+            label: 'Earnings',
+          ),
+          NavigationDestination(
+            icon: const Icon(LucideIcons.user),
+            selectedIcon: const Icon(
+              LucideIcons.user,
+              color: AppTheme.primaryGreen,
+            ),
             label: s.navProfile,
           ),
         ],
