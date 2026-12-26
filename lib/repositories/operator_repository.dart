@@ -92,7 +92,9 @@ abstract class OperatorRepository {
   Future<BreakdownReport> reportBreakdown({
     required String jobId,
     required String machineId,
-    required double meterReading,
+    double? meterReading,
+    String? progressNotes,
+    double? acresCompleted,
     required String description,
     String? photoPath,
     required bool canContinue,

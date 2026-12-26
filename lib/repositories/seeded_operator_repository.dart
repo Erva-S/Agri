@@ -53,6 +53,11 @@ class SeededOperatorRepository implements OperatorRepository {
       _handledRequestIds.addAll((data['requests'] as List).cast<String>());
       _jobs[job.id] = job.copyWith(
         status: data['status'] ?? 'in_progress',
+        pausedReason: data['paused_reason'],
+        breakdowns: ((data['breakdowns'] ?? []) as List)
+            .cast<Map<String, dynamic>>()
+            .map(BreakdownReport.fromMap)
+            .toList(),
         revisions: ((data['revisions'] ?? []) as List)
             .cast<Map<String, dynamic>>()
             .map(WorkRevision.fromMap)
@@ -94,6 +99,8 @@ class SeededOperatorRepository implements OperatorRepository {
       final data = jsonEncode({
         'requests': [...requests, requestId],
         'status': job.status,
+        'paused_reason': job.pausedReason,
+        'breakdowns': job.breakdowns.map((b) => b.toMap()).toList(),
         'revisions': job.revisions.map((r) => r.toMap()).toList(),
         'confirmations': job.confirmations.map((c) => c.toMap()).toList(),
         'work': {
@@ -318,6 +325,40 @@ class SeededOperatorRepository implements OperatorRepository {
       ],
     );
 
+    // A fresh harvester assignment alongside the already started JOB-103.
+    _jobs['job-106'] = OperatorJob(
+      id: 'job-106',
+      jobCode: 'JOB-106',
+      operatorId: demoOperatorId,
+      farmerName: 'Dinesh Chouhan',
+      farmerPhone: '+919826022204',
+      village: 'Badi Khurd',
+      fieldName: 'River Side Plot',
+      savedAreaAcres: 5,
+      crop: 'Gram',
+      serviceCode: 'HARVESTER',
+      serviceName: 'Combine Harvester',
+      serviceNameHi: 'कंबाइन हार्वेस्टर',
+      billingUnit: 'per_acre',
+      scheduledStart: today.add(const Duration(hours: 16)),
+      scheduledEnd: today.add(const Duration(hours: 19)),
+      status: 'assigned',
+      equipment: const [
+        MachineInfo(
+          id: '44444444-4444-4444-4444-444444444406',
+          machineCode: 'HRV-02',
+          name: 'Kartar 4000 #2',
+          category: 'harvester',
+          makeModel: 'Kartar 4000 Combine',
+          lastMeterReading: 410.25,
+          meterUnit: 'hours',
+          status: 'available',
+          roleLabel: 'Combine Harvester',
+          isPrimary: true,
+        ),
+      ],
+    );
+
     // 4. Upcoming: Tomorrow hourly job
     _jobs['job-104'] = OperatorJob(
       id: 'job-104',
@@ -477,6 +518,22 @@ class SeededOperatorRepository implements OperatorRepository {
     _currentOperator = null;
   }
 
+  OperatorJob _withAvailability(OperatorJob job) {
+    final stopped = _jobs.values
+        .expand((j) => j.breakdowns)
+        .where((b) => b.jobPaused && b.status != 'resolved')
+        .map((b) => b.machineId)
+        .toSet();
+    return job.copyWith(
+      equipment: job.equipment
+          .map(
+            (m) =>
+                stopped.contains(m.id) ? m.copyWith(status: 'unavailable') : m,
+          )
+          .toList(),
+    );
+  }
+
   @override
   Future<List<OperatorJob>> fetchJobs() async {
     await Future<void>.delayed(const Duration(milliseconds: 180));
@@ -489,13 +546,13 @@ class SeededOperatorRepository implements OperatorRepository {
     }
     final list = _jobs.values.where((j) => j.operatorId == op.id).toList()
       ..sort((a, b) => a.scheduledStart.compareTo(b.scheduledStart));
-    return list;
+    return list.map(_withAvailability).toList();
   }
 
   @override
   Future<OperatorJob> fetchJobById(String jobId) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    return _requireOwnedJob(jobId);
+    return _withAvailability(_requireOwnedJob(jobId));
   }
 
   @override
@@ -521,6 +578,10 @@ class SeededOperatorRepository implements OperatorRepository {
   }) async {
     if (_handledRequestIds.contains(clientRequestId)) return;
     final job = _requireOwnedJob(jobId);
+    if (_withAvailability(job).equipment
+        .any((m) => m.status == 'unavailable' || m.status == 'maintenance')) {
+      throw const OperatorException('Machine unavailable. Contact dispatch.');
+    }
     if (job.status != 'assigned') {
       throw OperatorException(
         'Job cannot be started from status "${job.status}".',
@@ -866,26 +927,58 @@ class SeededOperatorRepository implements OperatorRepository {
   Future<BreakdownReport> reportBreakdown({
     required String jobId,
     required String machineId,
-    required double meterReading,
+    double? meterReading,
+    String? progressNotes,
+    double? acresCompleted,
     required String description,
     String? photoPath,
     required bool canContinue,
     required String clientRequestId,
   }) async {
     final job = _requireOwnedJob(jobId);
-    if (_handledRequestIds.contains(clientRequestId) &&
-        job.breakdowns.isNotEmpty) {
-      return job.breakdowns.first;
+    final prior = job.breakdowns
+        .where((b) => b.requestId == clientRequestId)
+        .firstOrNull;
+    if (prior != null) return prior;
+    final machine = job.equipment.where((m) => m.id == machineId).firstOrNull;
+    if (job.status != 'in_progress' ||
+        job.workLog == null ||
+        machine == null ||
+        description.trim().isEmpty) {
+      throw const OperatorException(
+        'Check the active assignment, machine and issue.',
+      );
     }
-    if (description.trim().isEmpty) {
-      throw const OperatorException('Please describe the issue.');
+    bool invalid(double v) =>
+        !v.isFinite || v < 0 || v >= 100000000 || _round2(v) != v;
+    if ((machine.meterUnit == 'hours') != (meterReading != null) ||
+        (meterReading != null &&
+            (invalid(meterReading) ||
+                meterReading < machine.lastMeterReading)) ||
+        (acresCompleted != null && invalid(acresCompleted))) {
+      throw const OperatorException(
+        'Check the current reading and acres completed.',
+      );
+    }
+    if (photoPath != null &&
+        (!photoPath.startsWith('${job.operatorId}/$jobId/') ||
+            await readPhoto(photoPath) == null)) {
+      throw const OperatorException('Select a photo for this job.');
+    }
+    if (_jobs[jobId] != job) {
+      throw const OperatorException('Job changed. Refresh before reporting.');
     }
     final jobPaused = !canContinue;
     final report = BreakdownReport(
       id: _uuid.v4(),
       jobId: jobId,
       machineId: machineId,
-      meterReading: _round2(meterReading),
+      meterReading: meterReading,
+      requestId: clientRequestId,
+      progressNotes: progressNotes,
+      acresCompleted: acresCompleted,
+      alertStatus: 'pending',
+      machineLabel: '${machine.machineCode} · ${machine.name}',
       description: description.trim(),
       photoPath: photoPath,
       canContinue: canContinue,
@@ -894,23 +987,14 @@ class SeededOperatorRepository implements OperatorRepository {
       reportedAt: DateTime.now(),
     );
 
-    final updatedEquip = job.equipment.map((m) {
-      if (m.id != machineId) return m;
-      return m.copyWith(
-        status: jobPaused ? 'unavailable' : m.status,
-        lastMeterReading: meterReading > m.lastMeterReading
-            ? _round2(meterReading)
-            : m.lastMeterReading,
-      );
-    }).toList();
-
-    _jobs[jobId] = job.copyWith(
-      status: jobPaused ? 'paused' : job.status,
-      pausedReason: jobPaused ? description.trim() : job.pausedReason,
-      equipment: updatedEquip,
-      breakdowns: [report, ...job.breakdowns],
+    await _saveDemoJob(
+      job.copyWith(
+        status: jobPaused ? 'paused' : job.status,
+        pausedReason: jobPaused ? description.trim() : job.pausedReason,
+        breakdowns: [report, ...job.breakdowns],
+      ),
+      clientRequestId,
     );
-    _handledRequestIds.add(clientRequestId);
     return report;
   }
 
@@ -918,36 +1002,24 @@ class SeededOperatorRepository implements OperatorRepository {
   Future<void> simulateStaffClearance(String jobId) async {
     final job = _requireOwnedJob(jobId);
     if (job.status != 'paused') return;
-    final updatedEquip = job.equipment
+    final reports = job.breakdowns
         .map(
-          (m) =>
-              m.status == 'unavailable' ? m.copyWith(status: 'available') : m,
+          (b) => b.jobPaused && b.status != 'resolved'
+              ? BreakdownReport.fromMap({
+                  ...b.toMap(),
+                  'status': 'resolved',
+                  'staff_resolution_note': 'Workshop cleared the issue (demo).',
+                })
+              : b,
         )
         .toList();
-    final updatedBreakdowns = job.breakdowns
-        .map(
-          (b) => BreakdownReport(
-            id: b.id,
-            jobId: b.jobId,
-            machineId: b.machineId,
-            meterReading: b.meterReading,
-            description: b.description,
-            photoPath: b.photoPath,
-            canContinue: b.canContinue,
-            jobPaused: b.jobPaused,
-            status: 'resolved',
-            staffResolutionNote: 'Cleared by workshop mechanic (demo staff update). Ready to resume.',
-            reportedAt: b.reportedAt,
-          ),
-        )
-        .toList();
-
-    _jobs[jobId] = job.copyWith(
-      status: 'in_progress',
-      pausedReason: '',
-      staffNote: 'Staff cleared breakdown. You may resume and finish the job.',
-      equipment: updatedEquip,
-      breakdowns: updatedBreakdowns,
+    await _saveDemoJob(
+      job.copyWith(
+        status: 'in_progress',
+        pausedReason: '',
+        breakdowns: reports,
+      ),
+      _uuid.v4(),
     );
   }
 

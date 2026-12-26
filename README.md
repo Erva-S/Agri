@@ -11,7 +11,7 @@ Android-first mobile app for **Dharti Agri Rentals** field operators. Built to r
   - Log downtime (reason, minutes, machine) and diesel fills (machine, litres, optional cost & note) separately from meter hours.
   - Finish job with end meter, fractional acres, work notes, camera/gallery photo capture, preview, and retry on failed upload.
   - Farmer review screen with English/Hindi toggle, versioned work revision (`v1`, `v2`, ...), `Confirm` and `Request Correction` actions preserving history.
-  - Atomic breakdown reporting that marks the machine `unavailable` and pauses the job while preserving existing work/fuel logs.
+  - Breakdown reports queue one mechanic alert per incident. A stopping issue pauses work and blocks the affected equipment. See [dispatch and delivery setup](docs/BREAKDOWNS.md).
 - High-contrast outdoor light theme with English (`en`) and simple Hindi (`hi`) localization and local draft persistence (`shared_preferences`).
 
 ## Environment Variables (`--dart-define`)
@@ -43,8 +43,9 @@ flutter run
    psql "$env:DEV_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/operator_start.sql
    psql "$env:DEV_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/operator_logs.sql
    psql "$env:DEV_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/operator_review.sql
+   psql "$env:DEV_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/operator_breakdown.sql
    ```
-   All three tests roll back. Re-seeding preserves starts. Demo mode saves starts, diesel, downtime, review revisions, photos and decisions on this device. Sign back in after restarting. Clearing app data or uninstalling removes demo progress. Live mode uses Supabase.
+   All four tests roll back. Re-seeding preserves starts. Demo mode saves starts, diesel, downtime, review revisions, photos, decisions and breakdowns on this device. Sign back in after restarting. Clearing app data or uninstalling removes demo progress. Live mode uses Supabase.
 4. Launch the app:
    ```bash
    flutter run \

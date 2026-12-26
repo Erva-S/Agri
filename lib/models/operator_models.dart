@@ -340,7 +340,28 @@ class BreakdownReport {
   final String id;
   final String jobId;
   final String machineId;
-  final double meterReading;
+  final double? meterReading;
+  final String? progressNotes, machineLabel, requestId, alertStatus;
+  final double? acresCompleted;
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'job_id': jobId,
+    'machine_id': machineId,
+    'machine_label': machineLabel,
+    'meter_reading': meterReading,
+    'description': description,
+    'photo_path': photoPath,
+    'progress_notes': progressNotes,
+    'acres_completed': acresCompleted,
+    'can_continue': canContinue,
+    'job_paused': jobPaused,
+    'status': status,
+    'staff_resolution_note': staffResolutionNote,
+    'reported_at': reportedAt.toUtc().toIso8601String(),
+    'client_request_id': requestId,
+    'mechanic_alerts': {'delivery_status': alertStatus},
+  };
   final String description;
   final String? photoPath;
   final bool canContinue;
@@ -353,7 +374,12 @@ class BreakdownReport {
     required this.id,
     required this.jobId,
     required this.machineId,
-    required this.meterReading,
+    this.meterReading,
+    this.progressNotes,
+    this.machineLabel,
+    this.requestId,
+    this.alertStatus,
+    this.acresCompleted,
     required this.description,
     this.photoPath,
     required this.canContinue,
@@ -368,7 +394,16 @@ class BreakdownReport {
       id: map['id'] as String,
       jobId: map['job_id'] as String,
       machineId: map['machine_id'] as String,
-      meterReading: _toDouble(map['meter_reading']),
+      meterReading: map['meter_reading'] == null
+          ? null
+          : _toDouble(map['meter_reading']),
+      machineLabel: map['machine_label'],
+      requestId: map['client_request_id'],
+      progressNotes: map['progress_notes'],
+      acresCompleted: map['acres_completed'] == null
+          ? null
+          : _toDouble(map['acres_completed']),
+      alertStatus: map['mechanic_alerts']?['delivery_status'],
       description: (map['description'] as String?) ?? '',
       photoPath: map['photo_path'] as String?,
       canContinue: (map['can_continue'] as bool?) ?? false,
