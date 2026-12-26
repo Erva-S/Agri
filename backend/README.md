@@ -6,4 +6,4 @@ Copy .env.example to .env only if .env is missing. Use the matching Twilio accou
 
 The website uses PORT (default 3000). Forward only WEBHOOK_PORT (default 3001) through the public HTTPS tunnel. Set PUBLIC_BASE_URL to the tunnel origin without a path. Restart Node after changing .env or when the tunnel address changes.
 
-Completed registrations are stored in registrations.sqlite beside registrations.js. Keep this file private. Stop the server before moving it. Run `node registrations.js` only in a private terminal to view records.
+Registration and booking data use Supabase. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env. See [OpenWA development setup](../docs/OPENWA.md) for optional WhatsApp and the local queue tests.

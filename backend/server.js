@@ -30,7 +30,7 @@ function createApp(env = process.env, connect = twilio, understand, db = require
   const respond = createConversation(env.SARVAM_API_KEY, understand, async (id, name, village, locale) => {
     const entry = registrations.get(id)
     if (!entry) throw Error('Registration session expired')
-    const saved = await db.save(id, entry.phone, name, village, locale, entry.last4)
+    const saved = await db.save(id, entry.phone, name, village, locale, entry.last4, entry.whatsappConsent)
     const loginToken = callToToken.get(id)
     const tokenEntry = loginToken ? loginTokens.get(loginToken) : null
     if (tokenEntry && Date.now() <= tokenEntry.expiresAt) {
@@ -80,6 +80,21 @@ function createApp(env = process.env, connect = twilio, understand, db = require
     }
     res.type('text/xml').send(xml)
   })
+  if (env.OPENWA_URL || env.OPENWA_QUEUE_ONLY === 'true') {
+    const { createGateway, welcomeQueue } = require('./openwa')
+    const wa = env.OPENWA_QUEUE_ONLY === 'true'
+      ? welcomeQueue(env.OPENWA_SESSION_ID, db)
+      : createGateway(env, db)
+    app.whatsapp = wa
+    if (wa.receive) app.webhooks.post('/api/openwa', express.raw({ type: 'application/json', limit: '8mb', inflate: false }), wa.receive)
+    app.webhooks.post('/api/call/ended', express.urlencoded({ extended: false, limit: '16kb' }), async (req,res) => {
+      if (!origin || !sid || !token || req.body?.AccountSid !== sid || !req.body.CallSid ||
+          !twilio.validateRequest(token, req.get('X-Twilio-Signature') || '', origin + req.originalUrl, req.body))
+        return res.sendStatus(403)
+      if (req.body.CallStatus === 'completed') await wa.completed(req.body.CallSid)
+      res.sendStatus(204)
+    })
+  }
   app.use(app.webhooks)
   app.use(express.static(path.join(__dirname, '..', 'web')))
   app.get('/api/health', (req, res) => res.json({ ok: true }))
@@ -126,11 +141,15 @@ function createApp(env = process.env, connect = twilio, understand, db = require
     try {
       const options = { from, to, url: origin + '/api/voice' }
       const session = mode === 'trial' ? randomBytes(32).toString('hex') : null
+      const whatsappConsent = !!app.whatsapp && req.body.whatsappConsent === true
+      if (whatsappConsent) Object.assign(options, {
+        statusCallback: origin + '/api/call/ended', statusCallbackEvent: ['completed'], statusCallbackMethod: 'POST'
+      })
       if (session) options.url += '?session=' + session
       if (mode === 'paid') options.method = 'POST'
       const call = await connect(sid, token, { timeout: 15000 }).calls.create(options)
       const loginToken = randomBytes(32).toString('hex')
-      registrations.set(call.sid, { phone: to, last4: aadhaarLast4 || null })
+      registrations.set(call.sid, { phone: to, whatsappConsent, last4: aadhaarLast4 || null })
       loginTokens.set(loginToken, { callSid: call.sid, status: 'pending', expiresAt: Date.now() + tokenTtlMs })
       callToToken.set(call.sid, loginToken)
       setTimeout(() => {
@@ -307,6 +326,7 @@ if (require.main === module) {
   const webhookPort = Number(process.env.WEBHOOK_PORT || 3001)
   if (port === webhookPort) throw new Error('PORT and WEBHOOK_PORT must differ')
   const app = createApp()
+  app.whatsapp?.start?.()
   app.listen(port, '127.0.0.1', () => console.log('Website http://127.0.0.1:' + port))
   app.webhooks.listen(webhookPort, '127.0.0.1', () => console.log('Webhook tunnel target http://127.0.0.1:' + webhookPort))
 }

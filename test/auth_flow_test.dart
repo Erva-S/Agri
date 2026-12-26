@@ -118,6 +118,7 @@ void main() {
           );
         }
         if (req.url.path == '/api/call') {
+          expect(jsonDecode(req.body)['whatsappConsent'], isTrue);
           return http.Response(
             jsonEncode({
               'sid': 'CA123',
@@ -169,7 +170,13 @@ void main() {
 
       await tester.enterText(find.byType(TextFormField).at(0), '9876543210');
       await tester.enterText(find.byType(TextFormField).at(1), '9988');
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(Checkbox).first);
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox).last).value,
+        isFalse,
+      );
+      await tester.ensureVisible(find.byType(Checkbox).last);
+      await tester.tap(find.byType(Checkbox).last);
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Call Me'));

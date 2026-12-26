@@ -95,13 +95,15 @@ function openSupabaseRegistrations(env = process.env) {
   }
 
   return {
-    async save(callSid, phone, name, village, language, last4) {
+    supabase,
+    async save(callSid, phone, name, village, language, last4, whatsappConsent = false) {
       const farmer = await upsertVerifiedFarmer({ phone, name, village, language, last4 })
       const { error } = await supabase
         .from('call_registrations')
         .upsert(
           {
             call_sid: callSid,
+            whatsapp_consent: whatsappConsent,
             phone,
             name,
             village,
@@ -238,6 +240,7 @@ function openSupabaseRegistrations(env = process.env) {
       paymentMethod,
       totalPayableInr,
       notes,
+      whatsappRequestId,
     }) {
       const { data: service, error: svcErr } = await supabase
         .from('services')
@@ -286,7 +289,8 @@ function openSupabaseRegistrations(env = process.env) {
           billing_unit: service.billing_unit,
           requested_slot_start: requestedSlotStart,
           requested_slot_end: requestedSlotEnd,
-          source_channel: 'app',
+          source_channel: whatsappRequestId ? 'whatsapp' : 'app',
+          ...(whatsappRequestId && { whatsapp_request_id: whatsappRequestId }),
           status: 'requested',
           payment_method: paymentMethod || 'Cash on Delivery',
           total_payable_inr: totalPayableInr ?? null,

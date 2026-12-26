@@ -127,7 +127,7 @@ function createConversation(apiKey, understand=interpret, save) {
           state[state.step]=state.candidate
           delete state.candidate
           if(state.step==='village'){
-            try { save(id,state.name,state.village,lang.locale) }
+            try { await save(id,state.name,state.village,lang.locale) }
             catch { return finish(lang.failed) }
             return finish(lang.done)
           }
