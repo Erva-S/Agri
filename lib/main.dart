@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
@@ -12,6 +10,7 @@ import 'repositories/seeded_operator_repository.dart';
 import 'repositories/supabase_operator_repository.dart';
 import 'screens/jobs_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/rental/rental_home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'services/draft_store.dart';
 import 'theme/app_theme.dart';
@@ -30,14 +29,11 @@ Future<void> main() async {
     );
     repository = SupabaseOperatorRepository(Supabase.instance.client);
   } else {
-    repository = SeededOperatorRepository(
-      storage: await SharedPreferences.getInstance(),
-      photoDirectory: await getApplicationSupportDirectory(),
-    );
+    repository = SeededOperatorRepository();
   }
 
   runApp(
-    DhartiOperatorApp(
+    DhartiRentalApp(
       repository: repository,
       draftStore: draftStore,
       initialLocale: Locale(initialLang),
@@ -45,16 +41,85 @@ Future<void> main() async {
   );
 }
 
+/// Main Dharti Rental UI (Farmer Equipment Rental + Operator Module switch).
+class DhartiRentalApp extends StatefulWidget {
+  final OperatorRepository repository;
+  final DraftStore draftStore;
+  final Locale initialLocale;
+
+  const DhartiRentalApp({
+    super.key,
+    required this.repository,
+    required this.draftStore,
+    this.initialLocale = const Locale('en'),
+  });
+
+  @override
+  State<DhartiRentalApp> createState() => _DhartiRentalAppState();
+}
+
+class _DhartiRentalAppState extends State<DhartiRentalApp> {
+  late Locale _locale;
+  bool _operatorMode = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _locale = widget.initialLocale;
+  }
+
+  Future<void> _toggleLanguage() async {
+    final next = _locale.languageCode == 'en' ? 'hi' : 'en';
+    setState(() => _locale = Locale(next));
+    await widget.draftStore.saveLanguage(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_operatorMode) {
+      return DhartiOperatorApp(
+        repository: widget.repository,
+        draftStore: widget.draftStore,
+        initialLocale: _locale,
+        onExitToRental: () => setState(() => _operatorMode = false),
+      );
+    }
+
+    return MaterialApp(
+      title: 'Dharti Rental',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      locale: _locale,
+      supportedLocales: const [Locale('en'), Locale('hi')],
+      localizationsDelegates: const [
+        AppStrings.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) =>
+          MobileFirstShell(child: child ?? const SizedBox.shrink()),
+      home: RentalHomeScreen(
+        isHindi: _locale.languageCode == 'hi',
+        onToggleLanguage: _toggleLanguage,
+        onOpenOperatorMode: () => setState(() => _operatorMode = true),
+      ),
+    );
+  }
+}
+
 class DhartiOperatorApp extends StatefulWidget {
   final OperatorRepository repository;
   final DraftStore draftStore;
   final Locale initialLocale;
+  final VoidCallback? onExitToRental;
 
   const DhartiOperatorApp({
     super.key,
     required this.repository,
     required this.draftStore,
     this.initialLocale = const Locale('en'),
+    this.onExitToRental,
   });
 
   @override
@@ -138,6 +203,7 @@ class _DhartiOperatorAppState extends State<DhartiOperatorApp> {
               draftStore: widget.draftStore,
               onToggleLanguage: _toggleLanguage,
               onSignOut: _signOut,
+              onExitToRental: widget.onExitToRental,
             ),
     );
   }
@@ -149,6 +215,7 @@ class _HomeShell extends StatefulWidget {
   final DraftStore draftStore;
   final VoidCallback onToggleLanguage;
   final VoidCallback onSignOut;
+  final VoidCallback? onExitToRental;
 
   const _HomeShell({
     required this.profile,
@@ -156,6 +223,7 @@ class _HomeShell extends StatefulWidget {
     required this.draftStore,
     required this.onToggleLanguage,
     required this.onSignOut,
+    this.onExitToRental,
   });
 
   @override
@@ -171,6 +239,12 @@ class _HomeShellState extends State<_HomeShell> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_index == 0 ? s.appTitle : s.navProfile),
+        leading: widget.onExitToRental != null
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: widget.onExitToRental,
+              )
+            : null,
         actions: [
           if (!widget.repository.isLiveBackend)
             Padding(
