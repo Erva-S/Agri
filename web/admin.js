@@ -35,10 +35,12 @@ document.querySelector('form').onsubmit=async event=>{
         }
       }
       table.hidden=false
+      await adminBookings(headers)
       message.textContent=rows.length+' farmers · refreshes every 20 seconds'
       return true
     }catch{
       table.hidden=true
+      document.querySelector('#orders').hidden=true
       table.tBodies[0].replaceChildren()
       message.textContent='Check the admin token, Supabase mode and database connection.'
       clearInterval(timer)

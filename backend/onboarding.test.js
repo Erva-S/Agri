@@ -121,7 +121,8 @@ for(const locale of ['hi-IN','gu-IN','en-IN','mr-IN']) test('localized audio '+l
     const data=JSON.parse(options.body)
     if(url.includes('sarvam')){
       assert.equal(data.target_language_code,locale)
-      assert.match(data.text,/Mira/)
+      assert.match(data.text,/voice note|वॉइस नोट|વૉઇસ નોટ|व्हॉइस नोट/)
+      if(locale==='en-IN')assert.equal(data.text,'Welcome to Dharti Rental Equipment. Send a voice note to book the equipment.')
       return Response.json({audios:['T2dnUw==']})
     }
     assert.equal(options.headers['Idempotency-Key'],'event')
@@ -294,4 +295,29 @@ test('consented demo requeues a prior welcome once per call',async()=>{
   await store.complete(p)
   await store.complete(p)
   assert.equal(patches,1)
+})
+
+for(const [digit,intro,name,address,place] of [
+ ['1','My name is Shyam.','Shyam','I am from Gomti Nagar, Lucknow.','Gomti Nagar Lucknow'],
+ ['1','My full name is Shyam Ganesh','Shyam Ganesh','I live at Plot 42, near gate 3, Anand','Plot 42 near gate 3 Anand'],
+ ['2','मेरा नाम श्याम है।','श्याम','मैं लखनऊ से हूँ।','लखनऊ'],
+ ['3','મારું નામ શ્યામ છે','શ્યામ','મારું ગામ આણંદ છે','આણંદ'],
+ ['4','माझे नाव श्याम आहे','श्याम','माझे गाव सातारा आहे','सातारा']
+])test('clean registration readback and saved fields '+intro,async()=>{
+ let saved
+ const respond=require('./conversation').createConversation('',async(k,field,text)=>({value:text.split(' ')[0]}),(...args)=>{saved=args})
+ const body={CallSid:'spoken'}
+ await respond(origin,true,body,null,null,{phone})
+ let turn=0
+ const next=v=>respond(origin,false,{...body,...(v.length===1?{Digits:v}:{SpeechResult:v})},String(++turn))
+ await next(digit)
+ const readName=await next(intro)
+ assert.ok(readName.includes(name))
+ assert.doesNotMatch(readName,/my (full )?name is/i)
+ await next('1')
+ const readAddress=await next(address)
+ assert.ok(readAddress.includes(place))
+ assert.doesNotMatch(readAddress,/I am from|I live at/i)
+ for(const v of ['1','1','1'])await next(v)
+ assert.deepEqual(saved.slice(1,3),[name,place])
 })

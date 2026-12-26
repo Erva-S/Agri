@@ -19,5 +19,10 @@ ${choice('voice','call','Sign In Through AI Call|एआई कॉल से स�
 ${choice('manual','user','Sign In Manually|खुद साइन इन करें|જાતે સાઇન ઇન કરો|स्वतः साइन इन करा','Verify by call, then type your details|कॉल से पुष्टि करके जानकारी भरें|કૉલથી ખાતરી કરી વિગતો ભરો|कॉलवर पडताळणी करून माहिती भरा')}
 </div>
 <a class="preview" href="farmer-dashboard.html?demo=1">${icon('eye')}${tr('Preview farmer dashboard|डैशबोर्ड देखें|ડેશબોર્ડ જુઓ|डॅशबोर्ड पहा')} ${icon('arrow')}</a></div>`
-fetch('/api/auth/me').then(r=>{if(r.ok)location.replace('/farmer-dashboard.html')}).catch(()=>{})
+fetch('/api/auth/me').then(r=>{
+  if(!r.ok)return
+  const link=document.querySelector('#entry .preview')
+  link.href='/farmer-dashboard.html'
+  link.innerHTML=icon('user')+tr('Open my dashboard|मेरा डैशबोर्ड खोलें|મારું ડેશબોર્ડ ખોલો|माझे डॅशबोर्ड उघडा')+icon('arrow')
+}).catch(()=>{})
 }

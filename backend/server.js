@@ -123,6 +123,7 @@ function createApp(env = process.env, connect = twilio, understand, db=require('
   })
   app.use(app.webhooks)
   if(cloud) require('./admin')(app,store,wa,env)
+  if(cloud && store.api) app.rentals=require('./rentals')(app,store,auth,wa,env,db.connection)
   app.use(express.static(path.join(__dirname,'..','web')))
   app.get('/api/health', (req,res)=>res.json({ok:true}))
   app.get('/api/registration-mode',(req,res)=>res.json({cloud}))
@@ -200,6 +201,10 @@ if (require.main===module) {
   const webhookPort=Number(process.env.WEBHOOK_PORT || 3001)
   if(port===webhookPort) throw new Error('PORT and WEBHOOK_PORT must differ')
   const app=createApp()
+  if(app.rentals){
+    setInterval(app.rentals.deliver,4000).unref()
+    if(process.env.OPENWA_ENABLED==='true')setInterval(app.rentals.poll,7000).unref()
+  }
   if(app.jobs) {
     app.jobs.tick()
     setInterval(app.jobs.tick,10000).unref()

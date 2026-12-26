@@ -13,6 +13,7 @@ function supabase(env,request=fetch){
   }
   const fields='id,full_name,phone,village,preferred_language,registration_status,registered_at,whatsapp_consent'
   return {
+    api,
     // Verify access to a backend-only table without downloading farmer records.
     check:()=>api('voice_completions?select=call_sid&limit=0'),
     find:async phone=>(await api('farmers?select='+fields+',consent_updated_at&phone=eq.'+encodeURIComponent(phone)))[0],

@@ -160,3 +160,11 @@ nav button{flex:1;flex-direction:column;padding:9px 4px;gap:4px;font-size:12px;b
 @media(max-width:660px){.grid{grid-template-columns:1fr;gap:15px}.body{padding:16px}}
 @media(max-width:375px){.tasks svg,.language .icon:first-child{display:none}.tasks button{font-size:11px}.hero{padding:18px 12px}}
 @media print{body>*:not(dialog),dialog button{display:none!important}dialog{position:static;border:none;box-shadow:none}dialog::backdrop{background:white}}
+
+.voiceInvite{display:flex;align-items:center;gap:16px;background:#e4f5d5;padding:20px 24px;border:1px solid #c7e6ab;border-radius:20px;margin-top:18px;font-size:14px}
+.voiceInvite>div{flex:1}
+.voiceInvite>.icon{width:32px;height:32px;color:var(--green)}
+.voiceInvite a{align-items:center;gap:10px}
+#rentalForm small{margin-bottom:16px}
+#quote{margin-top:12px}
+@media(max-width:800px){.voiceInvite{flex-wrap:wrap;padding:14px;gap:10px}.voiceInvite>div{min-width:75%}}

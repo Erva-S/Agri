@@ -1,12 +1,12 @@
 const {parsePhoneNumberFromString}=require('libphonenumber-js/max')
 const greetings={
- 'en-IN':'Welcome to Dharti Rental, @! To rent farm equipment, call the AI assistant again to check availability and request a booking. Share your village, land area and the equipment you need. If unavailable, we will suggest the next available date. Bookings need admin approval. Updates will arrive on WhatsApp.',
- 'hi-IN':'@, धरती रेंटल में आपका स्वागत है। खेती के उपकरण किराए पर लेने के लिए एआई सहायक को फिर कॉल करें। उपलब्धता जाँचने और बुकिंग का अनुरोध करने के लिए अपना गाँव, ज़मीन का क्षेत्रफल और ज़रूरी उपकरण बताएं। उपकरण उपलब्ध न होने पर हम अगली उपलब्ध तारीख बताएंगे। बुकिंग के लिए व्यवस्थापक की मंज़ूरी ज़रूरी है। अपडेट व्हाट्सऐप पर मिलेंगे।',
- 'gu-IN':'@, ધરતી રેન્ટલમાં આપનું સ્વાગત છે. ખેતીનાં સાધનો ભાડે લેવા માટે એઆઈ સહાયકને ફરી ફોન કરો. ઉપલબ્ધતા તપાસવા અને બુકિંગની વિનંતી કરવા તમારું ગામ, જમીનનું ક્ષેત્રફળ અને જરૂરી સાધન જણાવો. સાધન ઉપલબ્ધ ન હોય તો અમે આગામી ઉપલબ્ધ તારીખ સૂચવીશું. બુકિંગ માટે સંચાલકની મંજૂરી જરૂરી છે. માહિતી વોટ્સએપ પર મળશે.',
- 'mr-IN':'@, धरती रेंटलमध्ये आपले स्वागत आहे. शेतीची उपकरणे भाड्याने घेण्यासाठी एआय सहाय्यकाला पुन्हा फोन करा. उपलब्धता तपासण्यासाठी आणि बुकिंगची विनंती करण्यासाठी गाव, जमिनीचे क्षेत्रफळ आणि हवे असलेले उपकरण सांगा. उपकरण उपलब्ध नसल्यास पुढची उपलब्ध तारीख सुचवू. बुकिंगसाठी प्रशासकाची मंजुरी आवश्यक आहे. माहिती व्हॉट्सॲपवर मिळेल.'
+ 'en-IN':'Welcome to Dharti Rental Equipment. Send a voice note to book the equipment.',
+ 'hi-IN':'धरती रेंटल इक्विपमेंट में आपका स्वागत है। उपकरण बुक करने के लिए वॉइस नोट भेजें।',
+ 'gu-IN':'ધરતી રેન્ટલ ઇક્વિપમેન્ટમાં આપનું સ્વાગત છે. સાધન બુક કરવા માટે વૉઇસ નોટ મોકલો.',
+ 'mr-IN':'धरती रेंटल इक्विपमेंटमध्ये आपले स्वागत आहे. उपकरण बुक करण्यासाठी व्हॉइस नोट पाठवा.'
 }
 function gateway(env,request=fetch){
-  async function api(path='',data,key){
+  async function api(path='',data,key,binary=false){
     const {OPENWA_BASE_URL:base,OPENWA_API_KEY:secret,OPENWA_SESSION_ID:id}=env
     if(env.OPENWA_ENABLED!=='true') throw Error('disabled')
     if(!base||!secret||!id) throw Error('missing_configuration')
@@ -14,9 +14,19 @@ function gateway(env,request=fetch){
     if(url.protocol!=='https:' && !(url.protocol==='http:' && ['localhost','127.0.0.1'].includes(url.hostname))) throw Error('https_required')
     const r=await request(url.origin+'/api/sessions/'+encodeURIComponent(id)+path,{
       headers:{'X-API-Key':secret,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},
-      method:data?'POST':'GET',body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(15000)
+      method:data?'POST':'GET',body:data ? JSON.stringify(data) : undefined,redirect:'error',signal:AbortSignal.timeout(15000)
     })
     if(!r.ok) throw Error('gateway_http_'+r.status)
+    if(binary){
+      let size=0
+      const chunks=[]
+      for await(const chunk of r.body){
+        size+=chunk.length
+        if(size>5*1024*1024) throw Error('audio_too_large')
+        chunks.push(chunk)
+      }
+      return Buffer.concat(chunks)
+    }
     return r.json()
   }
   async function health(){
@@ -30,11 +40,11 @@ function gateway(env,request=fetch){
     }
     catch(e){return /^(disabled|missing_configuration|https_required|gateway_http_\d{3})$/.test(e.message)?e.message:'unreachable'}
   }
-  async function prepare(f){
+  async function prepare(f,message){
     const phone=parsePhoneNumberFromString(f.phone)
     if(!phone?.isValid() || phone.number!==f.phone) throw Error('invalid_phone')
     const chatId=f.phone.slice(1)+'@c.us'
-    const text=greetings[f.preferred_language].replace('@',()=>f.full_name)
+    const text=message || greetings[f.preferred_language] || greetings['en-IN']
     try{
       const r=await request('https://api.sarvam.ai/text-to-speech',{
         method:'POST',headers:{'api-subscription-key':env.SARVAM_API_KEY,'Content-Type':'application/json'},
@@ -55,6 +65,15 @@ function gateway(env,request=fetch){
     if(!answer.messageId) throw Error('unknown_result')
     return answer.messageId
   }
-  return {health,prepare,send}
+  async function incoming(phone,since,after){
+    const params=new URLSearchParams({chatId:phone.slice(1)+'@c.us',since:String(since),direction:'incoming',inlineMedia:'false',limit:'50'})
+    if(after)params.set('after',after)
+    return (await api('/messages?'+params)).messages
+  }
+  async function audio(m){
+    const path='/messages/'+encodeURIComponent(m.chatId)+'/'+encodeURIComponent(m.waMessageId)+'/media'
+    return api(path,null,null,true)
+  }
+  return {health,prepare,send,incoming,audio}
 }
 module.exports=gateway

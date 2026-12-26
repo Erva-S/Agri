@@ -59,6 +59,20 @@ function selectLanguage(body) {
   return matches.length === 1 ? matches[0] : null
 }
 
+// Strip only the framing phrase. Keep surnames, plot numbers and landmarks intact.
+function spokenValue(field,answer){
+  const name=/^(?:my (?:full )?name is|my name['’]s|i am|i['’]m|this is|call me|mera (?:poora )?naam|मेरा (?:पूरा )?नाम|મારું (?:પૂરું )?નામ|माझे (?:पूर्ण )?नाव|माझं नाव)(?:\s+|$)/iu
+  const location=/^(?:(?:i am|i['’]m) (?:from|living (?:in|at)|located (?:in|at))|i (?:live|stay|reside) (?:in|at)|my (?:village(?: name)?|(?:farm )?(?:address|location)) is|my farm is (?:located )?(?:in|at)|the name of my village is|mera (?:gaon|pata)|mere gaon ka naam|मेरा (?:गाँव|गांव|पता)|मेरे (?:गाँव|गांव) का नाम|મારું (?:ગામ|સરનામું)|મારા ગામનું નામ|माझे गाव|माझं गाव|माझा पत्ता|माझ्या गावाचे नाव)(?:\s+|$)/iu
+  const prefix=field==='name'?name:location
+  if(prefix.test(answer))return answer.replace(prefix,'').replace(/\s+(?:hai|है|છે|आहे)$/iu,'').trim()
+  if(field==='village'){
+    return answer.replace(/^मैं (.+?) (?:से हूँ|से हूं|में रहत[ाी] (?:हूँ|हूं))$/u,'$1')
+      .replace(/^હું (.+?)માં રહું છું$/u,'$1')
+      .replace(/^मी (.+?) (?:येथे |इथे )?राह(?:तो|ते)$/u,'$1')
+  }
+  return answer
+}
+
 // Constrain the generated confirmation to the caller's words and a localized sentence.
 async function interpret(apiKey, field, text, lang) {
   const templates = [lang.confirm[field==='name' ? 0 : 1],lang.heard]
@@ -81,8 +95,7 @@ async function interpret(apiKey, field, text, lang) {
     return {value:value.trim(),reply:templates.includes(reply)?reply:templates[0]}
   } catch (err) {
     console.warn('Sarvam unavailable. Using basic speech prompts.',err.status || err.name)
-    const value=text.replace(/^(?:my (?:full )?name is|my village(?: name)? is|i am from|मेरा (?:पूरा )?नाम|मेरे गाँव का नाम|મારું (?:પૂરું )?નામ|મારા ગામનું નામ|माझे (?:पूर्ण )?नाव|माझ्या गावाचे नाव)\s+/iu,'')
-      .replace(/\s+(?:है|છે|आहे)$/u,'')
+    const value=spokenValue(field,text)
     return {value,reply:templates[0]}
   }
 }
@@ -157,7 +170,8 @@ function createConversation(apiKey, understand=interpret, save) {
           accepted=true
         }
       } else {
-        const text=String(body.SpeechResult || '').normalize().replace(/[,،!?।]+/gu,' ').trim().replace(/\.+$/u,'').trim()
+        const answer=String(body.SpeechResult || '').normalize().replace(/[,،!?:।]+/gu,' ').replace(/\s+/gu,' ').trim().replace(/\.+$/u,'').trim()
+        const text=spokenValue(state.step,answer)
         const usable=state.step==='village'
           ? /^(?=.*\p{L})(?!.*\p{N}{6})[\p{L}\p{M}\p{N}\u200c\u200d '’./-]{2,120}$/u
           : /^\p{L}[\p{L}\p{M}\u200c\u200d '’.-]{1,89}$/u
@@ -168,7 +182,7 @@ function createConversation(apiKey, understand=interpret, save) {
           finally { state.busy=false }
           // Names are often low-confidence. Let the caller decide before saving.
           // Keep landmarks even when the model extracts only the village name.
-          const candidate=state.step==='village' ? text : result?.value || (text.split(/\s+/).length<=5 ? text : '')
+          const candidate=state.step==='village'||text!==answer ? text : result?.value || (text.split(/\s+/).length<=5 ? text : '')
           if(usable.test(candidate)) {
             state.candidate=candidate
             state.readback=(result?.reply || lang.heard).replace('@',candidate)

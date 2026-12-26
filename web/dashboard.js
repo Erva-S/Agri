@@ -1,4 +1,4 @@
-﻿const $=s=>document.querySelector(s)
+const $=s=>document.querySelector(s)
 const demo=new URLSearchParams(location.search).get('demo')==='1'
 const modal=$('dialog'), main=$('#dash')
 const tabs=['Home|होम|હોમ|मुख्य','Explore|खोजें|શોધો|शोधा','My Bookings|मेरी बुकिंग|મારી બુકિંગ|माझी बुकिंग','Profile|प्रोफ़ाइल|પ્રોફાઇલ|प्रोफाइल']
@@ -59,8 +59,9 @@ function render(){
   $('#lang').onchange=e=>{data.lang=+e.target.value;save();render()}
   $('nav').innerHTML=tabs.map((t,i)=>btn('tab:'+i,icon(['home','explore','book','user'][i])+tr(t),page===i?'current':'')).join('')
   main.innerHTML=`${page?'<h1>'+tr(tabs[page])+'</h1>':''}
-  ${page<2?catalog():page===2?bookings():profile()}
-  <div class="help">${btn('support',icon('headset')+tr(support),'primary')}<small>${demo?'Preview · <a href="/">Exit preview</a>':'Signed in'} · Sample equipment and rentals saved only in this browser</small></div>`
+  ${page<2?catalog():page===2?(demo?bookings():rentalHistory()):profile()}
+  <div class="help">${btn('support',icon('headset')+tr(support),'primary')}<small>${demo?'Preview · <a href="/">Exit preview</a>':'Signed in'} · Demo equipment · Signed-in requests use Supabase</small></div>`
+  if(!demo && page===0){$('.offer')?.remove();$('.hero').insertAdjacentHTML('afterend',rentalBanner())}
   if(page<2){
     $('#query').oninput=e=>{q=e.target.value;results()}
     $('#query').onkeydown=e=>{if(e.key==='Enter')$('#results').scrollIntoView({behavior:'smooth'})}
@@ -68,6 +69,11 @@ function render(){
       price=+$('#price').value;hp=+$('#hp').value;only=$('#available').checked;$('#amount').textContent=fmt(price);results()
     }
     results()
+  }
+  if(!demo && page===3){
+    const summary=main.querySelector('.panel strong')
+    if(summary)summary.textContent='Approved estimates · '+fmt(rentals.orders.filter(b=>b.status==='approved').reduce((a,b)=>a+Number(b.estimate),0))
+    $('#payment').querySelector('[value=Khata]')?.remove()
   }
   if(page===3){
     $('#payment').onchange=e=>{data.pay=e.target.value;save()}
@@ -109,7 +115,7 @@ function results(){
     <button aria-label="Save ${m.name}" aria-pressed="${data.likes.includes(m.i)}" data-do="like:${m.i}" class="circle heart">${icon('heart')}</button>
     <div class="body"><div class="line"><strong>${m.name}</strong><b><em>★</em> ${m.rating}</b></div>
     <p>${icon('bolt')}${m.hp} HP · ${icon('pin')}${m.km} km <small class="operator">${icon('user')} ${tr('Operator included|ऑपरेटर सहित|ઓપરેટર સાથે|ऑपरेटरसह')}</small></p>
-    <div class="line"><div><strong>${fmt(m.rate)}</strong> /hr<br><small>${fmt(m.rate*7)}/day · ${fmt(m.rate*2)}/acre</small></div>
+    <div class="line"><div><strong>${fmt(m.rate)}</strong> /hr<br><small>${demo?fmt(m.rate*7)+'/day · '+fmt(m.rate*2)+'/acre':'Check dates for availability'}</small></div>
     ${btn('book:'+m.i,tr('Details|विवरण|વિગતો|तपशील')+icon('arrow'),'primary')}</div></div></article>`).join('')||'<p>No matches. Try another search.</p>'}</div>`
 }
 
@@ -214,7 +220,7 @@ document.addEventListener('click',async e=>{
   const b=data.bookings.find(x=>x.id===i)
   switch(action){
     case 'close':return modal.close()
-    case 'tab':return go(i)
+    case 'tab':go(i);if(i===2&&!demo)await refreshRentalPage();return
     case 'mic':return listen()
     case 'reset':reset();break
     case 'task':case 'offer':{
@@ -227,7 +233,16 @@ document.addEventListener('click',async e=>{
     case 'add':return edit(data.farms.length)
     case 'edit':return edit(i)
     case 'area':return edit(data.selected,i)
-    case 'book':return checkout(i)
+    case 'book':return demo?checkout(i):manualRental(i)
+    case 'manualRental':return manualRental()
+    case 'repeatRental':return manualRental(undefined,value)
+    case 'bill':return showBill(value)
+    case 'refreshRentals':return refreshRentalPage()
+    case 'cancelRental':
+      if(confirm('Cancel this booking?')){
+        try{await rentalAPI('/'+value+'/cancel',{});await refreshRentalPage()}catch(e){toast(e.message)}
+      }
+      return
     case 'advance':
       b.state=({pending:'upcoming',upcoming:'route',route:'working',working:'past'})[b.state]
       data.read=false;save();return go(active(b)?0:2)
@@ -236,6 +251,7 @@ document.addEventListener('click',async e=>{
     case 'receipt':return popup('Dharti Rental · Demo receipt',`<p>#${b.id} · ${when(b.date)}</p><h3>${machines[b.i].name}</h3><p>${esc(b.farm.name)} · ${b.hours} hr × ${fmt(machines[b.i].rate)} ${machines[b.i].tasks.includes(0)?'− 15%':''}</p><strong>${fmt(total(b))} · ${b.pay}</strong><p>No money collected</p>${btn('print','Print / PDF','primary')}`)
     case 'print':return window.print()
     case 'alerts':
+      if(!demo){go(2);return refreshRentalPage()}
       data.read=true;$('.bell').classList.remove('dot');save()
       return popup('Notifications · Demo',btn('offer',tr(offer),'primary')+data.bookings.map(x=>`<p>${machines[x.i].name} · ${states[x.state]}</p>`).join('')+btn('tab:2',tr(tabs[2]),'link'))
     case 'support':case 'operator':{
@@ -261,10 +277,10 @@ async function start(){
     if(!r.ok)throw Error()
     farmer=await r.json()
   }
+  if(!demo)try{await reloadRentals()}catch{toast('Inventory unavailable. Please refresh.')}
   key='dharti:demo-rentals:'+farmer.id
   data=JSON.parse(storage.getItem(key))||initialData()
   render()
 }
 window.addEventListener('pageshow',e=>{if(e.persisted&&!demo)location.reload()})
 start().catch(()=>main.innerHTML='Unable to load your profile. <a href="/">Return home</a>')
-

@@ -71,6 +71,7 @@ module.exports=function farmerAuth(app,store,env){
     }catch{a.state='form';res.status(503).json({error:'Could not confirm registration. Please retry.'})}
   })
   return {
+    farmerId:req=>clients.get(get(req))?.id,
     start(req,res,sid,phone,mode){
       // Only the local single-number trial demo can sign in by completing the interview.
       const direct=mode==='voice' && env.TWILIO_MODE==='trial' && phone===env.TWILIO_VERIFIED_TO &&
