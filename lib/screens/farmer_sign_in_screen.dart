@@ -144,7 +144,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
   }
 
   Future<void> _requestAiCall() async {
-    if (_requestingCall) return;
+    if (_requestingCall || _awaitingAnswer) return;
     setState(() {
       _callError = null;
       _callExpired = false;
@@ -157,8 +157,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
       return;
     }
 
-    final digits = _callPhoneCtrl.text.replaceAll(RegExp(r'[\s()-]'), '');
-    final phone = '+$_selectedDialCode$digits';
+    final phone = _callDestination(_callPhoneCtrl.text)!;
     final last4 = _callLast4Ctrl.text.trim();
 
     setState(() => _requestingCall = true);
@@ -178,6 +177,16 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
     } finally {
       if (mounted) setState(() => _requestingCall = false);
     }
+  }
+
+  String? _callDestination(String input) {
+    var digits = input.replaceAll(RegExp(r'[\s()-]'), '');
+    if (_selectedDialCode == '91') {
+      digits = digits.replaceFirst(RegExp(r'^\+?91(?=\d{10}$)'), '');
+      if (!RegExp(r'^\d{10}$').hasMatch(digits)) return null;
+    }
+    if (!RegExp(r'^\d{4,14}$').hasMatch(digits)) return null;
+    return '+$_selectedDialCode$digits';
   }
 
   void _startPolling(String token) {
@@ -505,11 +514,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                       hintText: '98765 43210',
                     ),
                     validator: (v) {
-                      final digits = (v ?? '').replaceAll(
-                        RegExp(r'[\s()-]'),
-                        '',
-                      );
-                      if (!RegExp(r'^\d{4,14}$').hasMatch(digits)) {
+                      if (_callDestination(v ?? '') == null) {
                         return 'Enter number without country code';
                       }
                       return null;

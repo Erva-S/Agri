@@ -11,6 +11,50 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Call Me recognizes HTML, redirects and malformed replies without exposing the body', () async {
+    for (final (code, body, hint) in [
+      (404, '<html>private</html>', 'web page'),
+      (302, '', 'redirected'),
+      (200, '{bad', 'unexpected response'),
+      (200, '[]', 'Invalid call response'),
+      (403, '{"error":"Trial restriction"}', 'Trial restriction'),
+    ]) {
+      final service = AiCallAuthService(
+        baseUrl: 'https://app.example/',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/call');
+          expect(request.followRedirects, isFalse);
+          return http.Response(body, code);
+        }),
+      );
+      await expectLater(
+        service.requestCall(phone: 'test', consent: true),
+        throwsA(
+          isA<AiCallException>().having(
+            (e) => e.message,
+            'message',
+            contains(hint),
+          ),
+        ),
+      );
+    }
+  });
+
+  test(
+    'verification without a saved session cannot complete sign-in',
+    () async {
+      final service = AiCallAuthService(
+        client: MockClient(
+          (r) async => http.Response('{"status":"verified"}', 200),
+        ),
+      );
+      await expectLater(
+        service.checkStatus('fixture'),
+        throwsA(isA<AiCallException>()),
+      );
+    },
+  );
+
   test(
     'AI call distinguishes a missing USB bridge from a trial rejection',
     () async {
@@ -147,6 +191,9 @@ void main() {
         }
         if (req.url.path == '/api/call') {
           expect(jsonDecode(req.body)['whatsappConsent'], isTrue);
+          expect(jsonDecode(req.body)['phone'] == '+919876543210', isTrue);
+          expect(req.method, 'POST');
+          expect(req.headers['Content-Type'], contains('application/json'));
           return http.Response(
             jsonEncode({
               'sid': 'CA123',
@@ -196,7 +243,10 @@ void main() {
       await tester.tap(find.text('Farmer'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextFormField).at(0), '9876543210');
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        '+91 9876543210',
+      );
       await tester.enterText(find.byType(TextFormField).at(1), '9988');
       await tester.tap(find.byType(Checkbox).first);
       expect(

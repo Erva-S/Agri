@@ -183,6 +183,29 @@ class AiCallAuthService {
     }
   }
 
+  Map<String, dynamic> _callResponse(http.Response response) {
+    final code = response.statusCode;
+    if (code >= 300 && code < 400) {
+      throw const AiCallException(
+        'Call server redirected the request. Check BACKEND_URL.',
+      );
+    }
+    final type = response.headers['content-type'] ?? '';
+    if (type.contains('text/html') ||
+        response.body.trimLeft().startsWith('<')) {
+      throw AiCallException(
+        'Received a web page (HTTP $code). Check BACKEND_URL points to the app server, not the webhook tunnel.',
+      );
+    }
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) {
+      throw const AiCallException(
+        'Invalid call response. Check the app server address.',
+      );
+    }
+    return data;
+  }
+
   Future<AiCallRequestResult> requestCall({
     required String phone,
     required bool consent,
@@ -190,19 +213,21 @@ class AiCallAuthService {
     String aadhaarLast4 = '',
   }) async {
     try {
+      final request = http.Request('POST', Uri.parse('$_baseUrl/api/call'))
+        ..followRedirects = false
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode({
+          'phone': phone,
+          'consent': consent,
+          'whatsappConsent': whatsappConsent,
+          'mobileSignIn': true,
+          'aadhaarLast4': aadhaarLast4,
+        });
       final res = await _client
-          .post(
-            Uri.parse('$_baseUrl/api/call'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'phone': phone,
-              'consent': consent,
-              'whatsappConsent': whatsappConsent,
-              'aadhaarLast4': aadhaarLast4,
-            }),
-          )
-          .timeout(const Duration(seconds: 15));
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 20));
+      final body = _callResponse(res);
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw AiCallException(
           (body['error'] as String?) ?? 'Could not start AI call.',
@@ -242,13 +267,14 @@ class AiCallAuthService {
   }
 
   Future<AiCallStatusResult> checkStatus(String loginToken) async {
+    final request = http.Request('GET', Uri.parse('$_baseUrl/api/call/status'))
+      ..followRedirects = false
+      ..headers['x-login-token'] = loginToken;
     final res = await _client
-        .get(
-          Uri.parse('$_baseUrl/api/call/status'),
-          headers: {'x-login-token': loginToken},
-        )
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 6));
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = _callResponse(res);
     if (res.statusCode == 429) {
       throw AiCallException(
         (body['error'] as String?) ?? 'Too many status checks.',
@@ -257,6 +283,13 @@ class AiCallAuthService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw AiCallException(
         (body['error'] as String?) ?? 'Unable to check call status.',
+      );
+    }
+    if (body['status'] == 'verified' &&
+        (body['sessionToken'] is! String ||
+            (body['sessionToken'] as String).isEmpty)) {
+      throw const AiCallException(
+        'Registration is missing its session. Please retry sign-in.',
       );
     }
     return AiCallStatusResult(

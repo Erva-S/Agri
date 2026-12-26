@@ -175,14 +175,14 @@ test('trial rejection with code zero is surfaced without leaking details',async 
 
 test('loginToken status transitions: pending -> verified, wrong token, and expiry',async t=>{
   const phone='+919876543210'
-  const db=require('./registrations')(':memory:')
+  const db=require('./mobile/registrations')(':memory:')
   t.after(()=>db.close())
   const app=createApp({
     PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
     TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
-    LOGIN_TOKEN_TTL_MS:'60000'
+    REGISTRATION_STORE:'mobile', LOGIN_TOKEN_TTL_MS:'60000'
   },()=>({calls:{create:async()=>({sid:'CA_STATUS_1',status:'queued'})}}),
-  async(_m,field,text,lang)=>({value:text,reply:lang.confirm[field==='name'?0:1]}),db)
+  async(_m,field,text,lang)=>({value:text,reply:lang.confirm[field==='name'?0:1]}),db,localProbe(()=>server))
   const server=app.listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await require('node:events').once(server,'listening')
@@ -267,8 +267,8 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   const expApp=createApp({
     PUBLIC_BASE_URL:origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
     TWILIO_FROM_NUMBER:'+14155552671', TWILIO_VERIFIED_TO:phone, TWILIO_MODE:'paid',
-    LOGIN_TOKEN_TTL_MS:'30'
-  },()=>({calls:{create:async()=>({sid:'CA_EXP_1',status:'queued'})}}),undefined,db)
+    REGISTRATION_STORE:'mobile', LOGIN_TOKEN_TTL_MS:'30'
+  },()=>({calls:{create:async()=>({sid:'CA_EXP_1',status:'queued'})}}),undefined,db,localProbe(()=>expServer))
   const expServer=expApp.listen(0,'127.0.0.1')
   t.after(()=>expServer.close())
   await require('node:events').once(expServer,'listening')
@@ -280,18 +280,19 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   assert.deepEqual(await (await fetch(expUrl+'/api/call/status',{headers:{'x-login-token':expToken}})).json(),{status:'expired'})
 })
 
-test('trial supports two allowed recipients and preserves provider verification', async t => {
+test('trial supports multiple allowed recipients and preserves provider verification', async t => {
   const calls = []
   const db = require('./registrations')(':memory:')
   const app = createApp({
     PUBLIC_BASE_URL: origin, TWILIO_ACCOUNT_SID:'mock', TWILIO_AUTH_TOKEN:'mock',
     TWILIO_FROM_NUMBER:'+14155552671', TWILIO_MODE:'trial',
-    TWILIO_VERIFIED_TO:'+919876543210, +919876543211'
+    TWILIO_VERIFIED_TO:'+919876543210, +919876543211, +919876543213'
   }, () => ({ calls: { create: async ({to}) => {
     calls.push(to)
+    if (to.endsWith('3')) throw {status:422,code:573002}
     if (to.endsWith('1')) throw {status:400,code:21219,message:'trial accounts'}
     return {sid:'test',status:'queued'}
-  } } }), undefined, db)
+  } } }), undefined, db, localProbe(()=>server))
   const server = app.listen(0,'127.0.0.1')
   t.after(() => { server.close(); db.close() })
   await require('node:events').once(server,'listening')
@@ -303,5 +304,27 @@ test('trial supports two allowed recipients and preserves provider verification'
   assert.equal(denied.status,403)
   assert.match((await denied.json()).error,/Twilio requires verification/)
   assert.equal((await send('+919876543212')).status,403)
-  assert.deepEqual(calls,['+919876543210','+919876543211'])
+  const mismatch = await send('+919876543213')
+  assert.equal(mismatch.status,403)
+  assert.match((await mismatch.json()).error,/573002/)
+  assert.deepEqual(calls,['+919876543210','+919876543211','+919876543213'])
+})
+
+test('app and webhook listeners return distinct JSON call errors without placing calls',async t=>{
+  const db=require('./registrations')(':memory:')
+  const app=createApp({},()=>assert.fail('unexpected provider call'),undefined,db)
+  for(const [handler,status] of [[app,400],[app.webhooks,404]]) {
+    const server=handler.listen(0,'127.0.0.1')
+    t.after(()=>server.close())
+    await require('node:events').once(server,'listening')
+    const base='http://127.0.0.1:'+server.address().port
+    const response=await fetch(base+'/api/call',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
+    assert.equal(response.status,status)
+    assert.match(response.headers.get('content-type'),/application\/json/)
+    assert.ok((await response.json()).error)
+    const health=await fetch(base+'/api/health')
+    assert.equal(health.status,handler===app?200:404)
+    assert.match(health.headers.get('content-type'),/application\/json/)
+  }
+  db.close()
 })
