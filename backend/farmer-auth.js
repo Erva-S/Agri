@@ -1,6 +1,18 @@
-﻿const {randomBytes,randomInt}=require('node:crypto')
+const {randomBytes,randomInt}=require('node:crypto')
 const {twiml}=require('twilio')
 const express=require('express')
+const {parsePhoneNumberFromString}=require('libphonenumber-js/max')
+
+function validPhone(number){
+  return typeof number==='string' && /^\+[1-9]\d{6,14}$/.test(number)
+    && Boolean(parsePhoneNumberFromString(number)?.isValid())
+}
+
+function validProfile({name,village,language,consent}){
+  return typeof name==='string' && /^\p{L}[\p{L}\p{M} .’'-]{1,89}$/u.test(name.trim()) &&
+    typeof village==='string' && village.trim().length>0 && village.length<=120 &&
+    ['en-IN','hi-IN','gu-IN','mr-IN'].includes(language) && typeof consent==='boolean'
+}
 
 // Only opaque cookies cross the browser boundary. Attempts expire on restart.
 module.exports=function farmerAuth(app,store,env){
@@ -59,16 +71,25 @@ module.exports=function farmerAuth(app,store,env){
     const a=clients.get(get(req))
     if(a?.state!=='form'||a.mode!=='manual')return res.sendStatus(403)
     const {name,village,language,consent}=req.body
-    if(typeof name!=='string'||!/^\p{L}[\p{L}\p{M} .’'-]{1,89}$/u.test(name.trim())||
-       typeof village!=='string'||!village.trim()||village.length>120||
-       !['en-IN','hi-IN','gu-IN','mr-IN'].includes(language)||typeof consent!=='boolean')
-      return res.status(400).json({error:'Check your full name, village and language.'})
+    if(!validProfile({name,village,language,consent}))
+      return res.status(400).json({error:'Check your full name, address and language.'})
     a.state='saving'
     try{
       const f=await store.register({phone:a.phone,full_name:name.trim(),village:village.trim(),preferred_language:language,whatsapp_consent:consent})
       if(clients.get(get(req))!==a)return res.sendStatus(409)
       login(req,res,f)
     }catch{a.state='form';res.status(503).json({error:'Could not confirm registration. Please retry.'})}
+  })
+  app.post('/api/auth/manual',async(req,res)=>{
+    const {name,village,phone,language,consent=false}=req.body||{}
+    if(!validPhone(phone))
+      return res.status(400).json({error:'Enter a valid phone number with country code.'})
+    if(!validProfile({name,village,language,consent}))
+      return res.status(400).json({error:'Check your full name, address and language.'})
+    try{
+      const f=await store.register({phone,full_name:name.trim(),village:village.trim(),preferred_language:language,whatsapp_consent:consent})
+      login(req,res,f)
+    }catch{res.status(503).json({error:'Could not confirm registration. Please retry.'})}
   })
   return {
     farmerId:req=>clients.get(get(req))?.id,

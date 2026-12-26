@@ -1,4 +1,4 @@
-﻿const path = require('node:path')
+const path = require('node:path')
 require('./load-env')
 const express = require('express')
 const { rateLimit } = require('express-rate-limit')

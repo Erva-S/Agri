@@ -1,8 +1,9 @@
 const {timingSafeEqual}=require('node:crypto')
 const {rateLimit}=require('express-rate-limit')
-module.exports=function admin(app,store,wa,env){
+module.exports=function admin(app,store,wa,env,staff){
   app.use('/api/admin',rateLimit({windowMs:60000,limit:60}),(req,res,next)=>{
     res.set('Cache-Control','no-store')
+    if(staff?.isAdmin(req)) return next()
     const token=env.DHARTI_ADMIN_TOKEN
     const expected=Buffer.from('Bearer '+token)
     const actual=Buffer.from(req.get('Authorization')||'')
