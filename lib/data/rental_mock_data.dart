@@ -48,6 +48,7 @@ class EquipmentSpec {
 
 class RentalEquipment {
   final String id;
+  final String serviceCode;
   final String categoryId;
   final String name;
   final String subtitleEn;
@@ -69,6 +70,7 @@ class RentalEquipment {
 
   const RentalEquipment({
     required this.id,
+    required this.serviceCode,
     required this.categoryId,
     required this.name,
     required this.subtitleEn,
@@ -203,6 +205,7 @@ class RentalMockData {
   static const List<RentalEquipment> equipmentList = [
     RentalEquipment(
       id: '44444444-4444-4444-4444-444444444401',
+      serviceCode: 'TRACTOR_ONLY',
       categoryId: 'tractors',
       name: 'Mahindra Arjun 555 DI (50 HP)',
       subtitleEn: 'Includes Experienced Operator • Fuel option available',
@@ -229,6 +232,7 @@ class RentalMockData {
     ),
     RentalEquipment(
       id: '44444444-4444-4444-4444-444444444403',
+      serviceCode: 'TRACTOR_ONLY',
       categoryId: 'tractors',
       name: 'John Deere 5050 D (50 HP)',
       subtitleEn: 'Includes Experienced Operator • Fuel option available',
@@ -255,6 +259,7 @@ class RentalMockData {
     ),
     RentalEquipment(
       id: '44444444-4444-4444-4444-444444444402',
+      serviceCode: 'ROTAVATOR',
       categoryId: 'rotavators',
       name: 'Shaktiman Rotavator 7ft',
       subtitleEn: 'Includes Tractor Hookup • Per Hour Billing',
@@ -282,6 +287,7 @@ class RentalMockData {
     ),
     RentalEquipment(
       id: '44444444-4444-4444-4444-444444444405',
+      serviceCode: 'HARVESTER',
       categoryId: 'harvesters',
       name: 'Kartar 4000 Combine Harvester',
       subtitleEn: 'Trained Operator • Wheat & Paddy Ready',
@@ -308,6 +314,7 @@ class RentalMockData {
     ),
     RentalEquipment(
       id: '44444444-4444-4444-4444-444444444404',
+      serviceCode: 'SEED_DRILL',
       categoryId: 'seed_drills',
       name: 'National 9-Tyne Seed Drill',
       subtitleEn: 'Paired with Swaraj 744 FE • Per Acre / Day',

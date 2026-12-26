@@ -9,6 +9,7 @@ class FarmerSession {
   final String phone;
   final String language;
   final bool verified;
+  final String? sessionToken;
 
   const FarmerSession({
     required this.name,
@@ -16,6 +17,7 @@ class FarmerSession {
     required this.phone,
     this.language = 'en',
     required this.verified,
+    this.sessionToken,
   });
 
   /// Explicit label for manual sign-in without phone/OTP verification.
@@ -27,6 +29,7 @@ class FarmerSession {
     'phone': phone,
     'language': language,
     'verified': verified,
+    if (sessionToken != null) 'session_token': sessionToken,
   };
 
   factory FarmerSession.fromMap(Map<String, dynamic> map) {
@@ -36,6 +39,7 @@ class FarmerSession {
       phone: (map['phone'] as String?) ?? '',
       language: (map['language'] as String?) ?? 'en',
       verified: (map['verified'] as bool?) ?? false,
+      sessionToken: map['session_token'] as String?,
     );
   }
 }

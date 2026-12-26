@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/rental_mock_data.dart';
+import '../../services/ai_call_auth_service.dart';
 import '../../services/draft_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/rental/category_chip.dart';
@@ -9,7 +10,6 @@ import '../../widgets/rental/equipment_card.dart';
 import '../../widgets/rental/info_card.dart';
 import '../../widgets/rental/rental_bottom_nav.dart';
 import '../../widgets/rental/rental_header.dart';
-import 'booking_status_screen.dart';
 import 'equipment_details_screen.dart';
 
 class RentalHomeScreen extends StatefulWidget {
@@ -18,6 +18,7 @@ class RentalHomeScreen extends StatefulWidget {
   final VoidCallback? onOpenOperatorMode;
   final FarmerSession? farmerSession;
   final VoidCallback? onSignOut;
+  final AiCallAuthService? aiCallService;
 
   const RentalHomeScreen({
     super.key,
@@ -26,6 +27,7 @@ class RentalHomeScreen extends StatefulWidget {
     this.onOpenOperatorMode,
     this.farmerSession,
     this.onSignOut,
+    this.aiCallService,
   });
 
   @override
@@ -39,9 +41,38 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   int _offerIndex = 0;
   String? _selectedCategory;
   String _searchQuery = '';
-  final List<RentalBookingRecord> _bookings = [
-    RentalMockData.activeSampleBooking,
-  ];
+  late final AiCallAuthService _aiService;
+  List<FarmerBookingModel> _remoteBookings = const [];
+  bool _loadingBookings = false;
+  String? _bookingsError;
+
+  @override
+  void initState() {
+    super.initState();
+    _aiService = widget.aiCallService ?? AiCallAuthService();
+    if (widget.farmerSession?.sessionToken != null) {
+      _loadBookings();
+    }
+  }
+
+  Future<void> _loadBookings() async {
+    final token = widget.farmerSession?.sessionToken;
+    if (token == null || token.isEmpty) return;
+    setState(() {
+      _loadingBookings = true;
+      _bookingsError = null;
+    });
+    try {
+      final rows = await _aiService.fetchBookings(token);
+      if (mounted) setState(() => _remoteBookings = rows);
+    } on AiCallException catch (e) {
+      if (mounted) setState(() => _bookingsError = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _bookingsError = '$e');
+    } finally {
+      if (mounted) setState(() => _loadingBookings = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -70,14 +101,14 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
             builder: (_) => EquipmentDetailsScreen(
               equipment: equipment,
               isHindi: widget.isHindi,
+              farmerSession: widget.farmerSession,
+              aiCallService: _aiService,
             ),
           ),
         );
     if (createdBooking != null && mounted) {
-      setState(() {
-        _bookings.insert(0, createdBooking);
-        _navIndex = 2;
-      });
+      setState(() => _navIndex = 2);
+      await _loadBookings();
     }
   }
 
@@ -349,70 +380,118 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       children: [
         RentalHeader(title: h ? 'मेरी बुकिंग' : 'My Bookings', darkHero: false),
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: _bookings.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, i) {
-              final b = _bookings[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(AppTheme.radius),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          BookingStatusScreen(booking: b, isHindi: h),
-                    ),
-                  );
-                },
-                child: InfoCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(10),
+          child: _loadingBookings
+              ? const Center(child: CircularProgressIndicator())
+              : _bookingsError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _bookingsError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppTheme.dangerRed,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        child: const Icon(
-                          LucideIcons.truck,
-                          color: AppTheme.primaryGreen,
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _loadBookings,
+                          child: Text(h ? 'पुनः प्रयास करें' : 'Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : _remoteBookings.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _loadBookings,
+                  child: ListView(
+                    children: [
+                      const SizedBox(height: 80),
+                      const Icon(
+                        LucideIcons.calendarCheck,
+                        size: 48,
+                        color: AppTheme.textSecondary,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        h
+                            ? 'अभी तक कोई बुकिंग नहीं है।'
+                            : 'No bookings yet. Rent equipment to create one.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    ],
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadBookings,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _remoteBookings.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, i) {
+                      final b = _remoteBookings[i];
+                      return InfoCard(
+                        child: Row(
                           children: [
-                            Text(
-                              '${b.equipment.name} • ${b.bookingId}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                LucideIcons.truck,
+                                color: AppTheme.primaryGreen,
                               ),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              h
-                                  ? 'रास्ते में • ${b.etaMinutes} मिनट में पहुँच रहा है'
-                                  : 'En Route • Arriving in ${b.etaMinutes} mins',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppTheme.primaryGreen,
-                                fontWeight: FontWeight.w600,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${b.serviceName} • ${b.bookingCode}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${b.fieldName}, ${b.village} (${b.areaAcres} ac, ${b.crop})',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Status: ${b.status.toUpperCase()}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppTheme.primaryGreen,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      const Icon(LucideIcons.chevronRight, size: 18),
-                    ],
+                      );
+                    },
                   ),
                 ),
-              );
-            },
-          ),
         ),
       ],
     );

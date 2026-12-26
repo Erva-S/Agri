@@ -28,14 +28,29 @@ void main() {
           repository: SeededOperatorRepository(),
           draftStore: drafts,
           aiCallService: AiCallAuthService(
-            client: MockClient(
-              (_) async => http.Response(
-                jsonEncode([
-                  ['IN', '91'],
-                ]),
-                200,
-              ),
-            ),
+            client: MockClient((req) async {
+              if (req.url.path == '/api/countries') {
+                return http.Response(
+                  jsonEncode([
+                    ['IN', '91'],
+                  ]),
+                  200,
+                );
+              }
+              if (req.url.path == '/api/farmer/manual-signin') {
+                return http.Response(
+                  jsonEncode({
+                    'sessionToken': 'unv_tok_123',
+                    'farmer': {'id': 'f1', 'full_name': 'Kisan Bhai'},
+                  }),
+                  201,
+                );
+              }
+              if (req.url.path == '/api/farmer/bookings') {
+                return http.Response(jsonEncode({'bookings': []}), 200);
+              }
+              return http.Response('{}', 200);
+            }),
           ),
         ),
       );
@@ -125,9 +140,13 @@ void main() {
               'village': 'Anand',
               'language': 'en-IN',
               'phone': '+919876543210',
+              'sessionToken': 'ver_tok_456',
             }),
             200,
           );
+        }
+        if (req.url.path == '/api/farmer/bookings') {
+          return http.Response(jsonEncode({'bookings': []}), 200);
         }
         return http.Response('Not found', 404);
       });
