@@ -176,6 +176,17 @@ Future<bool> showJobLogSheet(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.border,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
                       Row(
                         children: [
                           Expanded(
@@ -194,7 +205,8 @@ Future<bool> showJobLogSheet(
                           ),
                         ],
                       ),
-                      if (machines.isNotEmpty)
+                      const SizedBox(height: 8),
+                      if (machines.isNotEmpty) ...[
                         DropdownButtonFormField<String>(
                           initialValue: machine,
                           isExpanded: true,
@@ -216,6 +228,8 @@ Future<bool> showJobLogSheet(
                               ? null
                               : (v) => update(() => machine = v),
                         ),
+                        const SizedBox(height: 12),
+                      ],
                       if (diesel)
                         OutlinedButton.icon(
                           icon: const Icon(Icons.schedule),

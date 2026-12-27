@@ -234,9 +234,14 @@ class _JobList extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          AppTheme.space16,
+          AppTheme.gutter,
+          AppTheme.space24,
+        ),
         itemCount: jobs.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox(height: AppTheme.space12),
         itemBuilder: (context, index) =>
             _JobCard(job: jobs[index], onTap: () => onTap(jobs[index])),
       ),

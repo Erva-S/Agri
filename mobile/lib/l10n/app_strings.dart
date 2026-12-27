@@ -30,10 +30,12 @@ class AppStrings {
   String get signIn => t('Sign In', 'लॉगिन करें');
   String get signOut => t('Sign Out', 'लॉगआउट');
   String get demoModeBadge => t('Seeded Demo Mode', 'डेमो डेटा मोड');
-  String get liveModeBadge => t('Supabase Live', 'सुपabase लाइव');
+  String get liveModeBadge => t('Live Mode', 'लाइव मोड');
 
   // Navigation
+  String get navHome => t('Home', 'होम');
   String get navJobs => t('Jobs', 'काम');
+  String get navEarnings => t('Earnings', 'कमाई');
   String get navProfile => t('Profile', 'प्रोफ़ाइल');
 
   // Tabs

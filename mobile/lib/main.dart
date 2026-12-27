@@ -496,10 +496,13 @@ class _HomeShellState extends State<_HomeShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
-          const NavigationDestination(
-            icon: Icon(LucideIcons.house),
-            selectedIcon: Icon(LucideIcons.house, color: AppTheme.primaryGreen),
-            label: 'Home',
+          NavigationDestination(
+            icon: const Icon(LucideIcons.house),
+            selectedIcon: const Icon(
+              LucideIcons.house,
+              color: AppTheme.primaryGreen,
+            ),
+            label: s.navHome,
           ),
           NavigationDestination(
             icon: const Icon(LucideIcons.clipboardList),
@@ -509,13 +512,13 @@ class _HomeShellState extends State<_HomeShell> {
             ),
             label: s.navJobs,
           ),
-          const NavigationDestination(
-            icon: Icon(LucideIcons.trendingUp),
-            selectedIcon: Icon(
+          NavigationDestination(
+            icon: const Icon(LucideIcons.trendingUp),
+            selectedIcon: const Icon(
               LucideIcons.trendingUp,
               color: AppTheme.primaryGreen,
             ),
-            label: 'Earnings',
+            label: s.navEarnings,
           ),
           NavigationDestination(
             icon: const Icon(LucideIcons.user),

@@ -222,7 +222,9 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
               child: Form(
                 key: _formKey,
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: AppTheme.screenPadding,
                   children: [
                     // Equipment summary card
                     InfoCard(
@@ -363,11 +365,15 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          h ? 'खेत का विवरण' : 'Delivery Farm Location',
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            h ? 'खेत का विवरण' : 'Delivery Farm Location',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         if (_savedFields.isNotEmpty)
@@ -509,13 +515,18 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                h ? 'कुल देय राशि' : 'Total Payable',
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
+                              Expanded(
+                                child: Text(
+                                  h ? 'कुल देय राशि' : 'Total Payable',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
                                 '₹${inrFmt.format(_totalPayable)}',
                                 style: const TextStyle(
@@ -537,43 +548,59 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children:
-                            [
-                              'Cash on Delivery',
-                              'UPI (GPay / PhonePe)',
-                              'Net Banking',
-                            ].map((method) {
-                              final selected = _paymentMethod == method;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () =>
-                                      setState(() => _paymentMethod = method),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: selected
-                                          ? const Color(0xFFECFDF5)
-                                          : AppTheme.surface,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: selected
-                                            ? AppTheme.primaryGreen
-                                            : AppTheme.border,
-                                        width: selected ? 1.5 : 1,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children:
+                          [
+                            'Cash on Delivery',
+                            'UPI (GPay / PhonePe)',
+                            'Net Banking',
+                          ].map((method) {
+                            final selected = _paymentMethod == method;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusSm,
+                              ),
+                              onTap: () =>
+                                  setState(() => _paymentMethod = method),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minHeight: 42,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppTheme.primaryGreenSoft
+                                      : AppTheme.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusSm,
+                                  ),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppTheme.primaryGreen
+                                        : AppTheme.border,
+                                    width: selected ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (selected) ...[
+                                      const Icon(
+                                        LucideIcons.check,
+                                        size: 14,
+                                        color: AppTheme.primaryGreen,
                                       ),
-                                    ),
-                                    child: Text(
+                                      const SizedBox(width: 5),
+                                    ],
+                                    Text(
                                       method,
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 12.5,
                                         fontWeight: selected
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -582,11 +609,11 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                                             : AppTheme.textPrimary,
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              );
-                            }).toList(),
-                      ),
+                              ),
+                            );
+                          }).toList(),
                     ),
                     if (_submitError != null) ...[
                       const SizedBox(height: 12),

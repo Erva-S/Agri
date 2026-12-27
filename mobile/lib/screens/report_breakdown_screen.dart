@@ -280,7 +280,13 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         key: _formKey,
         onChanged: _persistDraft,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter,
+            AppTheme.space16,
+            AppTheme.gutter,
+            AppTheme.space32,
+          ),
           children: [
             if (widget.job.equipment.length == 1)
               Text(
@@ -382,6 +388,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? null : validateDecimal(v),
             ),
+            const SizedBox(height: 14),
             Card(
               child: SwitchListTile(
                 title: Text(

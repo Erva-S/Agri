@@ -29,7 +29,7 @@ class StartScreen extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: AppTheme.screenPadding,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
@@ -43,50 +43,80 @@ class StartScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
                       onPressed: onToggleLanguage,
-                      icon: const Icon(Icons.translate, size: 18),
+                      icon: const Icon(Icons.translate, size: 17),
                       label: Text(h ? 'English' : 'हिन्दी'),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryGreen,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: AppTheme.softShadow,
-                    ),
-                    child: Column(
+                  const SizedBox(height: AppTheme.space16),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                    child: Stack(
                       children: [
-                        const TractorLogo(
-                          size: 54,
-                          color: Colors.white,
-                          accentColor: AppTheme.primaryGreen,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          h ? 'धरती एग्री रेंटल्स' : 'Dharti Agri Rentals',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
+                        Positioned.fill(
+                          child: Image.asset(
+                            'assets/images/hero_tractor.jpg',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                Container(color: AppTheme.primaryGreen),
                           ),
-                          textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          h
-                              ? 'लॉगिन करने के लिए अपनी भूमिका चुनें'
-                              : 'Choose how you want to sign in',
-                          style: const TextStyle(
-                            color: Color(0xFFD1FAE5),
-                            fontSize: 13.5,
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  const Color(0xBB12391A),
+                                  const Color(0xDD164E21),
+                                ],
+                              ),
+                            ),
                           ),
-                          textAlign: TextAlign.center,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 28,
+                          ),
+                          child: Column(
+                            children: [
+                              const TractorLogo(
+                                size: 52,
+                                color: Colors.white,
+                                accentColor: AppTheme.primaryGreenDark,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                h
+                                    ? 'धरती एग्री रेंटल्स'
+                                    : 'Dharti Agri Rentals',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                h
+                                    ? 'लॉगिन करने के लिए अपनी भूमिका चुनें'
+                                    : 'Choose how you want to sign in',
+                                style: const TextStyle(
+                                  color: Color(0xFFD9F2DE),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppTheme.space24),
                   _RoleCard(
                     icon: LucideIcons.sprout,
                     title: h ? 'किसान' : 'Farmer',

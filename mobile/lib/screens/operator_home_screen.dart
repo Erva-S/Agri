@@ -89,65 +89,156 @@ class _OperatorHomeScreenState extends State<OperatorHomeScreen> {
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          // Dark green header matching screenshot
-          Container(
-            color: AppTheme.primaryGreen,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-            child: Row(
+          // Equipment-led rounded photo hero matching Farmer Home
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(22),
+            ),
+            child: Stack(
               children: [
-                Expanded(
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/images/hero_tractor.jpg',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        Container(color: AppTheme.primaryGreen),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xCC12391A),
+                          const Color(0x99164E21),
+                          const Color(0xEB143E1C),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Dharti Rental',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
                       Row(
-                        children: const [
-                          Icon(
-                            LucideIcons.mapPin,
-                            size: 13,
-                            color: Color(0xFFD1FAE5),
-                          ),
-                          SizedBox(width: 4),
+                        children: [
                           Expanded(
-                            child: Text(
-                              OperatorMockData.partnerLocation,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xFFD1FAE5),
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Dharti Rental',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: const [
+                                    Icon(
+                                      LucideIcons.mapPin,
+                                      size: 13,
+                                      color: Color(0xFFD9F2DE),
+                                    ),
+                                    SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        OperatorMockData.partnerLocation,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Color(0xFFD9F2DE),
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              LucideIcons.bell,
+                              color: Colors.white,
+                            ),
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'New rental request nearby (2.8 km).',
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusPill,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: _online
+                                    ? const Color(0xFF4ADE80)
+                                    : const Color(0xFFD1D5DB),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _online
+                                  ? 'Online • Ready for Jobs'
+                                  : 'Offline • Paused',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(LucideIcons.bell, color: Colors.white),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('New rental request nearby (2.8 km).'),
-                      ),
-                    );
-                  },
                 ),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              AppTheme.space16,
+              AppTheme.gutter,
+              AppTheme.space24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -339,8 +430,8 @@ class _OperatorHomeScreenState extends State<OperatorHomeScreen> {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            SizedBox(
-                              width: 96,
+                            Flexible(
+                              flex: 2,
                               child: RentalButton(
                                 label: 'Decline',
                                 variant: RentalButtonVariant.outline,
@@ -350,8 +441,9 @@ class _OperatorHomeScreenState extends State<OperatorHomeScreen> {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
+                              flex: 3,
                               child: RentalButton(
-                                label: 'Accept Job (स्वीकार करें)',
+                                label: 'Accept Job',
                                 onPressed: () {
                                   setState(() => _showRequest = false);
                                   if (todayJobs.isNotEmpty) {

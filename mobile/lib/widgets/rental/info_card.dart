@@ -10,7 +10,7 @@ class InfoCard extends StatelessWidget {
   const InfoCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
+    this.padding = AppTheme.cardPadding,
     this.color,
   });
 

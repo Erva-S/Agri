@@ -211,7 +211,9 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
               : RentalMockData.defaultLocation,
           isHindi: h,
           darkHero: true,
+          heroImageAsset: 'assets/images/hero_tractor.jpg',
           onToggleLanguage: widget.onToggleLanguage,
+          onVoiceTap: _openVoiceSheet,
           searchController: _searchCtrl,
           onSearchChanged: (v) => setState(() => _searchQuery = v),
           onBellTap: () {
@@ -228,91 +230,26 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 18),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.only(bottom: AppTheme.fabClearance),
             children: [
-              const SizedBox(height: 14),
-              // Offer Banner Carousel
-              SizedBox(
-                height: 164,
-                child: PageView.builder(
-                  controller: _offerPageCtrl,
-                  itemCount: RentalMockData.offers.length,
-                  onPageChanged: (i) => setState(() => _offerIndex = i),
-                  itemBuilder: (context, index) {
-                    final offer = RentalMockData.offers[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _OfferBannerCard(offer: offer, isHindi: h),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(RentalMockData.offers.length, (i) {
-                  final active = i == _offerIndex;
-                  return Container(
-                    width: active ? 16 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? AppTheme.primaryGreen
-                          : const Color(0xFFD1D5DB),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 16),
-              // Browse Categories
+              const SizedBox(height: AppTheme.space16),
+              // Browse Categories (equipment-led pill chips)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  h ? 'श्रेणियाँ देखें' : 'Browse Categories',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
-                  ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter,
                 ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 82,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: RentalMockData.categories.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final cat = RentalMockData.categories[index];
-                    final selected = _selectedCategory == cat.id;
-                    return CategoryChip(
-                      category: cat,
-                      selected: selected,
-                      isHindi: h,
-                      onTap: () => setState(() {
-                        _selectedCategory = selected ? null : cat.id;
-                      }),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Popular Near You
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      h ? 'आपके पास लोकप्रिय' : 'Popular Near You',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                    Flexible(
+                      child: Text(
+                        h ? 'श्रेणियाँ देखें' : 'Browse Categories',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
                       ),
                     ),
                     if (_selectedCategory != null)
@@ -324,34 +261,160 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppTheme.space8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter,
+                ),
+                child: Row(
+                  children: List.generate(RentalMockData.categories.length, (
+                    index,
+                  ) {
+                    final cat = RentalMockData.categories[index];
+                    final selected = _selectedCategory == cat.id;
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        right: index == RentalMockData.categories.length - 1
+                            ? 0
+                            : AppTheme.space8,
+                      ),
+                      child: CategoryChip(
+                        category: cat,
+                        selected: selected,
+                        isHindi: h,
+                        onTap: () => setState(() {
+                          _selectedCategory = selected ? null : cat.id;
+                        }),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+              const SizedBox(height: AppTheme.space20),
+              // Popular Near You
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        h ? 'आपके पास लोकप्रिय' : 'Popular Near You',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _navIndex = 1),
+                      child: Text(h ? 'सभी देखें' : 'See All'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTheme.space8),
               if (items.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      h
-                          ? 'इस श्रेणी में कोई उपकरण नहीं मिला।'
-                          : 'No equipment matched your filter.',
-                      style: const TextStyle(color: AppTheme.textSecondary),
+                  padding: const EdgeInsets.all(AppTheme.gutter),
+                  child: InfoCard(
+                    child: Column(
+                      children: [
+                        const Icon(
+                          LucideIcons.searchX,
+                          size: 36,
+                          color: AppTheme.textSecondary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          h
+                              ? 'इस खोज या श्रेणी में कोई उपकरण नहीं मिला।'
+                              : 'No equipment matched your filter.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () => setState(() {
+                            _selectedCategory = null;
+                            _searchQuery = '';
+                            _searchCtrl.clear();
+                          }),
+                          child: Text(h ? 'फ़िल्टर हटाएँ' : 'Reset Filters'),
+                        ),
+                      ],
                     ),
                   ),
                 )
               else
-                SizedBox(
-                  height: 236,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, index) => EquipmentCard(
-                      equipment: items[index],
-                      isHindi: h,
-                      onTap: () => _openEquipment(items[index]),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.gutter,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: List.generate(items.length, (index) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            right: index == items.length - 1
+                                ? 0
+                                : AppTheme.space12,
+                          ),
+                          child: EquipmentCard(
+                            equipment: items[index],
+                            isHindi: h,
+                            onTap: () => _openEquipment(items[index]),
+                          ),
+                        );
+                      }),
                     ),
                   ),
                 ),
+              const SizedBox(height: AppTheme.space20),
+              // Seasonal offer banner (compact, below primary equipment discovery)
+              SizedBox(
+                height: 118,
+                child: PageView.builder(
+                  controller: _offerPageCtrl,
+                  itemCount: RentalMockData.offers.length,
+                  onPageChanged: (i) => setState(() => _offerIndex = i),
+                  itemBuilder: (context, index) {
+                    final offer = RentalMockData.offers[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.gutter,
+                      ),
+                      child: _OfferBannerCard(offer: offer, isHindi: h),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: AppTheme.space8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(RentalMockData.offers.length, (i) {
+                  final active = i == _offerIndex;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: active ? 18 : 6,
+                    height: 6,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: active ? AppTheme.primaryGreen : AppTheme.border,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  );
+                }),
+              ),
             ],
           ),
         ),
@@ -365,72 +428,102 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       children: [
         RentalHeader(
           title: h ? 'उपकरण खोजें' : 'Explore Equipment',
-          location: RentalMockData.defaultLocation,
+          location: (widget.farmerSession?.village.isNotEmpty ?? false)
+              ? widget.farmerSession!.village
+              : RentalMockData.defaultLocation,
           isHindi: h,
           darkHero: true,
           onToggleLanguage: widget.onToggleLanguage,
+          onVoiceTap: _openVoiceSheet,
           searchController: _searchCtrl,
           onSearchChanged: (v) => setState(() => _searchQuery = v),
         ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, i) {
-              final item = items[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(AppTheme.radius),
-                onTap: () => _openEquipment(item),
-                child: InfoCard(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 96,
-                        child: EquipmentCard(
-                          equipment: item,
-                          isHindi: h,
-                          onTap: () => _openEquipment(item),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              h ? item.subtitleHi : item.subtitleEn,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '₹${item.hourlyRateInr}/hr · ₹${item.dailyRateInr}/day',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.primaryGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter,
+            AppTheme.space12,
+            AppTheme.gutter,
+            AppTheme.space4,
+          ),
+          child: Row(
+            children: List.generate(RentalMockData.categories.length, (index) {
+              final cat = RentalMockData.categories[index];
+              final selected = _selectedCategory == cat.id;
+              return Padding(
+                padding: EdgeInsets.only(
+                  right: index == RentalMockData.categories.length - 1
+                      ? 0
+                      : AppTheme.space8,
+                ),
+                child: CategoryChip(
+                  category: cat,
+                  selected: selected,
+                  isHindi: h,
+                  onTap: () => setState(() {
+                    _selectedCategory = selected ? null : cat.id;
+                  }),
                 ),
               );
-            },
+            }),
           ),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppTheme.gutter),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          LucideIcons.searchX,
+                          size: 44,
+                          color: AppTheme.textSecondary,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          h
+                              ? 'इस खोज में कोई उपकरण नहीं मिला।'
+                              : 'No equipment matched your filter.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        OutlinedButton(
+                          onPressed: () => setState(() {
+                            _selectedCategory = null;
+                            _searchQuery = '';
+                            _searchCtrl.clear();
+                          }),
+                          child: Text(h ? 'फ़िल्टर हटाएँ' : 'Clear Filters'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTheme.gutter,
+                    AppTheme.space12,
+                    AppTheme.gutter,
+                    AppTheme.fabClearance,
+                  ),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppTheme.space12),
+                  itemBuilder: (context, i) => EquipmentListCard(
+                    equipment: items[i],
+                    isHindi: h,
+                    onTap: () => _openEquipment(items[i]),
+                  ),
+                ),
         ),
       ],
     );
@@ -439,7 +532,11 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   Widget _buildBookingsTab(bool h) {
     return Column(
       children: [
-        RentalHeader(title: h ? 'मेरी बुकिंग' : 'My Bookings', darkHero: false),
+        RentalHeader(
+          title: h ? 'मेरी बुकिंग' : 'My Bookings',
+          isHindi: h,
+          darkHero: false,
+        ),
         Expanded(
           child: _loadingBookings
               ? const Center(child: CircularProgressIndicator())
@@ -450,6 +547,12 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        const Icon(
+                          LucideIcons.cloudOff,
+                          size: 44,
+                          color: AppTheme.dangerRed,
+                        ),
+                        const SizedBox(height: 10),
                         Text(
                           _bookingsError!,
                           textAlign: TextAlign.center,
@@ -458,10 +561,11 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
                           onPressed: _loadBookings,
-                          child: Text(h ? 'पुनः प्रयास करें' : 'Retry'),
+                          icon: const Icon(Icons.refresh),
+                          label: Text(h ? 'पुनः प्रयास करें' : 'Retry'),
                         ),
                       ],
                     ),
@@ -471,22 +575,37 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
               ? RefreshIndicator(
                   onRefresh: _loadBookings,
                   child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.gutter,
+                      AppTheme.space24,
+                      AppTheme.gutter,
+                      AppTheme.fabClearance,
+                    ),
                     children: [
-                      const SizedBox(height: 80),
+                      const SizedBox(height: 48),
                       const Icon(
                         LucideIcons.calendarCheck,
-                        size: 48,
+                        size: 52,
                         color: AppTheme.textSecondary,
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Text(
                         h
                             ? 'अभी तक कोई बुकिंग नहीं है।'
                             : 'No bookings yet. Rent equipment to create one.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
+                          fontSize: 15,
                           color: AppTheme.textSecondary,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Center(
+                        child: FilledButton.icon(
+                          onPressed: () => setState(() => _navIndex = 1),
+                          icon: const Icon(LucideIcons.search, size: 18),
+                          label: Text(h ? 'उपकरण देखें' : 'Browse Equipment'),
                         ),
                       ),
                     ],
@@ -495,20 +614,28 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
               : RefreshIndicator(
                   onRefresh: _loadBookings,
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.gutter,
+                      AppTheme.space16,
+                      AppTheme.gutter,
+                      AppTheme.fabClearance,
+                    ),
                     itemCount: _remoteBookings.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppTheme.space12),
                     itemBuilder: (context, i) {
                       final b = _remoteBookings[i];
                       return InfoCard(
                         child: Row(
                           children: [
                             Container(
-                              width: 44,
-                              height: 44,
+                              width: 46,
+                              height: 46,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
-                                borderRadius: BorderRadius.circular(10),
+                                color: AppTheme.primaryGreenSoft,
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusSm,
+                                ),
                               ),
                               child: const Icon(
                                 LucideIcons.truck,
@@ -524,22 +651,22 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                                     '${b.serviceName} • ${b.bookingCode}',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 14,
+                                      fontSize: 14.5,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
                                     '${b.fieldName}, ${b.village} (${b.areaAcres} ac, ${b.crop})',
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 12.5,
                                       color: AppTheme.textSecondary,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 4),
                                   Text(
                                     'Status: ${b.status.toUpperCase()}',
                                     style: const TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                       color: AppTheme.primaryGreen,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -561,10 +688,19 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   Widget _buildProfileTab(bool h) {
     return Column(
       children: [
-        RentalHeader(title: h ? 'प्रोफ़ाइल' : 'Profile', darkHero: false),
+        RentalHeader(
+          title: h ? 'प्रोफ़ाइल' : 'Profile',
+          isHindi: h,
+          darkHero: false,
+        ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              AppTheme.space16,
+              AppTheme.gutter,
+              AppTheme.fabClearance,
+            ),
             children: [
               InfoCard(
                 child: Row(
@@ -695,11 +831,11 @@ class _OfferBannerCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [Color(0xFF1A4322), Color(0xFF285E30), Color(0xFF4F8A47)],
+          colors: [Color(0xFF164E21), Color(0xFF1F6B2E), Color(0xFF3E7D3B)],
         ),
         boxShadow: AppTheme.softShadow,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
@@ -710,19 +846,26 @@ class _OfferBannerCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  isHindi ? offer.titleHi : offer.titleEn,
+                  (isHindi ? offer.titleHi : offer.titleEn).replaceAll(
+                    '\n',
+                    ' ',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    height: 1.15,
+                    height: 1.2,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   isHindi ? offer.highlightHi : offer.highlightEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppTheme.offerAmber,
+                    color: Color(0xFFFDE68A),
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
@@ -730,8 +873,10 @@ class _OfferBannerCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   isHindi ? offer.subtitleHi : offer.subtitleEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFE5E7EB),
+                    color: Color(0xFFE5F2E7),
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -739,19 +884,19 @@ class _OfferBannerCard extends StatelessWidget {
               ],
             ),
           ),
-          Expanded(
-            flex: 2,
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                LucideIcons.tractor,
-                size: 48,
-                color: Colors.white,
-              ),
+          const SizedBox(width: 10),
+          Container(
+            width: 56,
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              LucideIcons.tractor,
+              size: 32,
+              color: Colors.white,
             ),
           ),
         ],

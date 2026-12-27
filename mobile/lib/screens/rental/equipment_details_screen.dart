@@ -131,42 +131,59 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        // 4 Spec tiles
-                        Row(
-                          children: eq.specs.map((spec) {
-                            return Expanded(
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                  horizontal: 4,
-                                ),
-                                decoration: AppTheme.cardDecoration(),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      _specIcon(spec.iconKey),
-                                      size: 20,
-                                      color: AppTheme.primaryGreen,
+                        // Responsive 2x2 Spec grid (prevents squeezing on narrow phones / large text)
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final tileWidth = (constraints.maxWidth - 10) / 2;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: eq.specs.map((spec) {
+                                return SizedBox(
+                                  width: tileWidth,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                      horizontal: 12,
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      spec.label,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.15,
-                                      ),
+                                    decoration: AppTheme.cardDecoration(),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.primaryGreenSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              AppTheme.radiusSm,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            _specIcon(spec.iconKey),
+                                            size: 18,
+                                            color: AppTheme.primaryGreen,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            spec.label.replaceAll('\n', ' '),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.2,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                );
+                              }).toList(),
                             );
-                          }).toList(),
+                          },
                         ),
                         const SizedBox(height: 14),
                         // Hourly & Daily Price Box (4-hour minimum on hourly only)

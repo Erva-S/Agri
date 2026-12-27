@@ -306,7 +306,13 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter,
+            AppTheme.space16,
+            AppTheme.gutter,
+            AppTheme.space32,
+          ),
           children: [
             Card(
               child: Padding(
@@ -363,14 +369,36 @@ class _FinishJobScreenState extends State<FinishJobScreen> {
               ),
             ),
             if (job.confirmations.firstOrNull?.decision ==
-                'correction_requested')
-              Text(
-                '${s.requestCorrection} · ${job.confirmations.first.correctionNote}',
-                style: const TextStyle(color: AppTheme.dangerRed),
+                'correction_requested') ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.dangerRedSoft,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  border: Border.all(
+                    color: AppTheme.dangerRed.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  '${s.requestCorrection} · ${job.confirmations.first.correctionNote}',
+                  style: const TextStyle(
+                    color: AppTheme.dangerRed,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
+            ],
+            const SizedBox(height: 12),
             Text(
               '${s.t("Saved field size", "खेत का दर्ज क्षेत्रफल")}: ${job.savedAreaAcres.toStringAsFixed(2)} ${s.acres}',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSecondary,
+              ),
             ),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _submitting ? null : _pickEnd,
               icon: const Icon(Icons.schedule),

@@ -186,6 +186,9 @@ class _FarmerReviewScreenState extends State<FarmerReviewScreen> {
                 children: [
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       Text(
                         widget.job.farmerName,
