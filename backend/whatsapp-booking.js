@@ -1,6 +1,10 @@
 const {createHash}=require('node:crypto')
 const {voiceDetails,extractChoice}=require('./voice-choice')
 const {speech,yes,no,timeParts,languages}=require('./booking-speech')
+function optionNumber(text){
+ const choice=text.trim().toLowerCase().replace(/[.!।]+$/,'')
+ return [['1','one','first','पहला','एक','પહેલું','એક','पहिला'],['2','two','second','दूसरा','दो','બીજું','બે','दोन'],['3','three','third','तीसरा','तीन','ત્રીજું','ત્રણ','तिसरा']].find(row=>row.includes(choice))?.[0]
+}
 function spoken(text,detected,previous){
  const fallback=languages.includes(detected)?detected:undefined
  const short=text.trim().split(/\s+/).length<=3
@@ -38,11 +42,17 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
  async function turn(f,text,language,key,request){
   f={...f,preferred_language:language||bookingLanguage(request)||f.preferred_language}
   const reply=(status,d,opts)=>notify(f,key,message(f,status,d,opts))
+  const restart=/^(?:new booking|start over|start again|नई बुकिंग|नयी बुकिंग|नई बुकिंग करनी है|ફરી શરૂ કરો|નવી બુકિંગ|नवीन बुकिंग)(?:[.!।, ]|$)/iu.test(text.trim())
+  if(restart){
+   if(request)await update(request.id,{state:'cancelled'})
+   request=null
+   if(text.trim().split(/\s+/).length<=2||/^(start again|start over|ફરી શરૂ કરો|नई बुकिंग करनी है)[.!। ]*$/iu.test(text.trim()))return reply('start')
+  }
   if(no(text)){
    if(request){await update(request.id,{state:'cancelled'});await reply('cancelled')}
    return
   }
-  if(!request&&yes(text))return
+  if(!request&&yes(text))return reply('start')
   const items=await catalog()
   const previous=request?.details||{}
   let id=request?.id,result,d=previous
@@ -54,7 +64,8 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
   }else{
    const missing=voiceDetails(previous,items).missing
    let changes
-   if(request?.state==='options'&&/^[123]$/.test(text.trim()))changes={option:text.trim()}
+   const option=optionNumber(text)
+   if(request?.state==='options'&&option)changes={option}
    else {
     let parsed
     try { parsed=await ai.extract(text,missing) }
@@ -77,6 +88,7 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
    }
    const combined={...previous,...changes}
    if(Object.hasOwn(changes,'equipment'))delete combined.machine
+   if(changes.time)delete combined.uncertainHour
    const checked=voiceDetails(combined,items)
    d=checked.details
    d.village=f.village
@@ -99,12 +111,13 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
   return reply('review',d,{...result,demo:items.find(m=>m.id===d.machine)?.demo})
  }
  async function receive(f,m,key){
-   const [draft]=await api('booking_requests?select=*&channel=eq.whatsapp&state=in.(draft,review,options)&farmer_id=eq.'+f.id)
+   let [draft]=await api('booking_requests?select=*&channel=eq.whatsapp&state=in.(draft,review,options)&farmer_id=eq.'+f.id)
   if(!draft&&!voice(m))return
-  if(draft&&Date.parse(draft.updated_at)<Date.now()-86400000){
+  // The farmer stays registered. Only an unfinished booking expires.
+  if(draft&&Date.parse(draft.updated_at)<Date.now()-30*60*1000){
     await update(draft.id,{state:'expired'})
-    if(!voice(m))return
-    return receive(f,m,key)
+    draft=null
+    if(!voice(m))return notify(f,key,message(f,'start'))
   }
   let text=m.body||'',lang=bookingLanguage(draft)
   const recipient={...f,preferred_language:lang||f.preferred_language}

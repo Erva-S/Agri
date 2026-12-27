@@ -93,7 +93,10 @@ async function auth(path,body={}){
   const r=await fetch('/api/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json().catch(()=>({}))
   if(!r.ok)throw Error(data.error||'Unable to continue. Please start again.')
-  if(data.state==='signed-in')location.replace('/farmer-dashboard.html')
+  if(data.state==='signed-in'){
+    sessionStorage.setItem('dharti:select-profile-farm','1')
+    location.replace('/farmer-dashboard.html')
+  }
   return data.state
 }
 async function poll(){

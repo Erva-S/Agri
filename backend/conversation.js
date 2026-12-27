@@ -3,7 +3,7 @@ const {VoiceResponse} = require('twilio').twiml
 const languages = {
   1: {
     locale:'en-IN', choices:['english','one','first'],
-    check:'Press 1 if that is correct, or 2 to say it again.',
+    check:'Is that right? Say yes or press 1. To try again, say no or press 2.',
     failed:'We could not save your registration. Please try again later.',
     name:'Please tell me your full name.',
     village:'Please say your village and a nearby landmark or short farm address.',
@@ -15,7 +15,7 @@ const languages = {
   },
   2: {
     locale:'hi-IN', choices:['hindi','हिंदी','हिन्दी','two','दो'],
-    check:'सही है तो एक दबाएँ, फिर से बोलने के लिए दो दबाएँ।',
+    check:'क्या ये सही है? हाँ बोलें या एक दबाएँ। बदलने के लिए नहीं बोलें या दो दबाएँ।',
     failed:'आपकी जानकारी सहेजी नहीं जा सकी। कृपया बाद में फिर से कोशिश करें।',
     name:'कृपया अपना पूरा नाम बताइए।',
     village:'कृपया अपने गाँव का नाम और खेत के पास की कोई निशानी या छोटा पता बताइए।',
@@ -27,7 +27,7 @@ const languages = {
   },
   3: {
     locale:'gu-IN', choices:['gujarati','gujrati','ગુજરાતી','गुजराती','three','ત્રણ'],
-    check:'સાચું હોય તો એક દબાવો, ફરીથી બોલવા માટે બે દબાવો.',
+    check:'સાચું છે? હા કહો અથવા એક દબાવો. બદલવા ના કહો અથવા બે દબાવો.',
     failed:'તમારી માહિતી સાચવી શકાઈ નથી. કૃપા કરીને પછી ફરી પ્રયાસ કરો.',
     name:'કૃપા કરીને તમારું પૂરું નામ જણાવો.',
     village:'કૃપા કરીને તમારા ગામનું નામ અને ખેતર પાસેની કોઈ નિશાની અથવા ટૂંકું સરનામું જણાવો.',
@@ -39,7 +39,7 @@ const languages = {
   },
   4: {
     locale:'mr-IN', choices:['marathi','मराठी','four','चार'],
-    check:'बरोबर असल्यास एक दाबा, पुन्हा सांगण्यासाठी दोन दाबा.',
+    check:'बरोबर आहे का? हो म्हणा किंवा एक दाबा. बदलण्यासाठी नाही म्हणा किंवा दोन दाबा.',
     failed:'तुमची माहिती जतन करता आली नाही. कृपया नंतर पुन्हा प्रयत्न करा.',
     name:'कृपया तुमचे पूर्ण नाव सांगा.',
     village:'कृपया गावाचे नाव आणि शेताजवळची एखादी खूण किंवा थोडक्यात पत्ता सांगा.',
@@ -50,7 +50,24 @@ const languages = {
     done:'माहिती दिल्याबद्दल धन्यवाद. तुमची माहिती यशस्वीरीत्या मिळाली आहे. तुमचा दिवस चांगला जावो!'
   }
 }
-const menu = 'Hello! Welcome. I am your AI assistant. First, please select your preferred language. Say the language or press 1 for English, 2 for Hindi, 3 for Gujarati, or 4 for Marathi.'
+const menu = 'Welcome to Dharti Rental. Please choose your preferred language. Say English or press 1. Hindi, 2. Gujarati, 3. Marathi, 4.'
+
+// Restrict spoken decisions to complete, unambiguous phrases.
+function decision(body,step){
+  if(body.Digits)return body.Digits
+  const text=String(body.SpeechResult||'').normalize().toLowerCase().replace(/[.,!?।]+/gu,' ').trim()
+  if(body.Confidence!=null&&!(Number(body.Confidence)>=(step==='consent'?0.75:0.5)))return ''
+  if(/^(yes|yes please|haan|han|हाँ|हां|हाँ जी|हां जी|હા|हो|होय)$/u.test(text))return '1'
+  if(step==='review'){
+    if(/^(change (my )?name|name|नाम|नाम बदलो|નામ|નામ બદલો|नाव|नाव बदला)$/u.test(text))return '2'
+    if(/^(change (my )?(village|address)|village|address|गाँव|गांव|पता|ગામ|સરનામું|गाव|पत्ता)$/u.test(text))return '3'
+    if(/^(change language|language|भाषा|ભાષા)$/u.test(text))return '4'
+    return ''
+  }
+  if(/^(no|no thanks|no thank you|nahi|नहीं|नही|ना|ના|नाही)$/u.test(text))return '2'
+  if(step!=='consent'&&/^(correct|that is correct|that's right|सही है|जी हाँ|સાચું છે|बरोबर)$/u.test(text))return '1'
+  return ''
+}
 
 function selectLanguage(body) {
   const words = (body.Digits || body.SpeechResult || '').toLowerCase().split(/[^\p{L}\p{M}\d]+/u)
@@ -133,17 +150,18 @@ function createConversation(apiKey, understand=interpret, save) {
 
     if(!initial) {
       const clear=body.Confidence==null || Number(body.Confidence)>=0.5
+      const choiceKey=decision(body,state.step)
       let accepted=false
       if(state.step==='consent'){
-        if(['1','2'].includes(body.Digits)){
-          try { save(id,state.name,state.village,lang.locale,body.Digits==='1') }
+        if(['1','2'].includes(choiceKey)){
+          try { state.busy=true; await save(id,state.name,state.village,lang.locale,choiceKey==='1') }
           catch { return finish(lang.failed) }
           return finish(lang.done)
         }
       } else if(state.step==='review'){
         const steps={'1':'consent','2':'name','3':'village','4':'menu'}
-        if(Object.hasOwn(steps,body.Digits)){
-          state.step=steps[body.Digits]
+        if(Object.hasOwn(steps,choiceKey)){
+          state.step=steps[choiceKey]
           accepted=true
         }
       } else if(state.step==='menu') {
@@ -155,7 +173,7 @@ function createConversation(apiKey, understand=interpret, save) {
           accepted=true
         }
       } else if(state.candidate) {
-        if(body.Digits==='1'){
+        if(choiceKey==='1'){
           state[state.step]=state.candidate
           delete state.candidate
           if(state.step==='village' && !state.phone){
@@ -165,20 +183,21 @@ function createConversation(apiKey, understand=interpret, save) {
           }
           state.step=state.village?'review':'village'
           accepted=true
-        } else if(body.Digits==='2'){
+        } else if(choiceKey==='2'){
           delete state.candidate
           accepted=true
         }
       } else {
         const answer=String(body.SpeechResult || '').normalize().replace(/[,،!?:।]+/gu,' ').replace(/\s+/gu,' ').trim().replace(/\.+$/u,'').trim()
-        const text=spokenValue(state.step,answer)
+        const text=spokenValue(state.step,answer.replace(/^(?:hello|hi|नमस्ते|नमस्कार|હેલો)\s+/iu,''))
         const usable=state.step==='village'
           ? /^(?=.*\p{L})(?!.*\p{N}{6})[\p{L}\p{M}\p{N}\u200c\u200d '’./-]{2,120}$/u
           : /^\p{L}[\p{L}\p{M}\u200c\u200d '’.-]{1,89}$/u
-        if(usable.test(text) && !/^(no|yes|hello|unknown|skip|stop|नहीं|नाही|ના|i don't know)$/iu.test(text)) {
+        if(usable.test(text) && !/^(no|yes|hello|hi|okay|ok|thank you|it was a really|my name is|नमस्ते|हाँ|हां|હા|हो|unknown|skip|stop|नहीं|नाही|ના|i don't know)$/iu.test(text)) {
           state.busy=true
           let result
           try { result=await understand(apiKey,state.step,text,lang) }
+          catch { result=null }
           finally { state.busy=false }
           // Names are often low-confidence. Let the caller decide before saving.
           // Keep landmarks even when the model extracts only the village name.
@@ -201,7 +220,7 @@ function createConversation(apiKey, understand=interpret, save) {
     const review=state.step==='review'
     const askConsent=state.step==='consent'
     const gather=voice.gather({
-      ...(state.candidate || review || askConsent ? {input:'dtmf',numDigits:1} :
+      ...(state.candidate || review || askConsent ? {input:'dtmf speech',numDigits:1,language:lang.locale,speechModel:'googlev2_chirp_3',speechTimeout:1} :
         {input:selecting?'dtmf speech':'speech',language:lang.locale,speechModel:'googlev2_chirp_3',speechTimeout:3}),
       ...(selecting?{numDigits:1,hints:'English,Hindi,Gujarati,Marathi'}:{}),
       timeout:9,actionOnEmptyResult:true,method:'POST',
