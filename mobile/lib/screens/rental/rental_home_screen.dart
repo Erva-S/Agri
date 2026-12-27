@@ -85,6 +85,45 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
     }
   }
 
+  Widget _latestBooking(FarmerBookingModel booking, bool h) {
+    final status = switch (booking.status) {
+      'requested' => h ? 'प्रतीक्षा सूची' : 'Waitlisted',
+      'pending' => h ? 'मंज़ूरी बाकी है' : 'Pending approval',
+      'approved' => h ? 'बुकिंग पक्की है' : 'Approved',
+      _ => booking.status.replaceAll('_', ' '),
+    };
+    final start = booking.requestedSlotStart;
+    final duration = booking.requestedSlotEnd.difference(start);
+    final date = MaterialLocalizations.of(context).formatMediumDate(start);
+    final time = TimeOfDay.fromDateTime(start).format(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+      child: InfoCard(
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(
+            LucideIcons.tractor,
+            color: AppTheme.primaryGreen,
+          ),
+          title: Text(
+            booking.serviceName,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(
+            '$date · $time · ${duration.inMinutes / 60} h\n'
+            '${booking.areaAcres} ${h ? "एकड़" : "acres"} · ${booking.village}\n'
+            '${booking.bookingCode} · $status',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            setState(() => _navIndex = 2);
+            _loadBookings();
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadBookings() async {
     final token = widget.farmerSession?.sessionToken;
     if (token == null || token.isEmpty) return;
@@ -272,6 +311,16 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
             padding: const EdgeInsets.only(bottom: AppTheme.fabClearance),
             children: [
               const SizedBox(height: AppTheme.space16),
+              if (_remoteBookings.isNotEmpty)
+                _latestBooking(_remoteBookings.first, h)
+              else if (_bookingsError != null)
+                TextButton.icon(
+                  onPressed: _loadBookings,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    h ? 'बुकिंग दोबारा लोड करें' : 'Retry loading bookings',
+                  ),
+                ),
               if (widget.farmerSession?.sessionToken != null)
                 ListTile(
                   title: Text(_summary),

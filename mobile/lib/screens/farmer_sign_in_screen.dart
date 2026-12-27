@@ -2,23 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../l10n/app_strings.dart';
-import '../services/biometric_auth_service.dart';
 import '../services/draft_store.dart';
 import '../services/farmer_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/rental/info_card.dart';
 
-/// Farmer mobile sign-in using native fingerprint or face authentication only.
-///
-/// AI Call Sign In and regular Manual Sign In have been removed from mobile.
-/// Every biometric unlock MUST pass backend session validation (`GET /api/farmer/me`)
-/// before entering protected screens.
+enum _Method { manual, call }
+
 class FarmerSignInScreen extends StatefulWidget {
   final ValueChanged<FarmerSession> onSignedIn;
   final VoidCallback onBack;
   final VoidCallback onToggleLanguage;
   final FarmerApiService? farmerApiService;
-  final BiometricAuthService? biometricService;
 
   const FarmerSignInScreen({
     super.key,
@@ -26,7 +21,6 @@ class FarmerSignInScreen extends StatefulWidget {
     required this.onBack,
     required this.onToggleLanguage,
     this.farmerApiService,
-    this.biometricService,
   });
 
   @override
@@ -35,149 +29,222 @@ class FarmerSignInScreen extends StatefulWidget {
 
 class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
   late final FarmerApiService _apiService;
-  late final BiometricAuthService _biometricService;
-
-  bool _checkingEnrollment = true;
-  bool _hasEnrollment = false;
-  String? _enrolledName;
   bool _busy = false;
   String? _error;
 
-  // One-time verified enrollment / new-device recovery state (gated flow).
-  bool _showEnrollment = false;
-  final _tokenCtrl = TextEditingController();
+  _Method _method = _Method.call;
+  bool _consent = false;
+  final _phone = TextEditingController();
+  final _name = TextEditingController();
+  final _village = TextEditingController();
+  String? _loginToken;
+  int _attempt = 0;
+
+  void _choose(_Method method) {
+    if (_busy && _loginToken == null) return;
+    setState(() {
+      _attempt++;
+      _busy = false;
+      _error = null;
+      _method = method;
+      _consent = false;
+      _loginToken = null;
+    });
+  }
+
+  Future<void> _submit(bool h) async {
+    if (_busy) return;
+    final voice = _method == _Method.call;
+    var number = _phone.text.replaceAll(RegExp(r'[\s()-]'), '');
+    if (RegExp(r'^\d{10}$').hasMatch(number)) number = '+91$number';
+    if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(number)) {
+      setState(
+        () => _error = h
+            ? 'सही मोबाइल नंबर दर्ज करें'
+            : 'Enter a 10-digit Indian number or include the country code.',
+      );
+      return;
+    }
+    if (!voice && (_name.text.trim().isEmpty || _village.text.trim().isEmpty)) {
+      setState(
+        () => _error = h
+            ? 'नाम और गाँव दर्ज करें'
+            : 'Enter your name and village.',
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final attempt = ++_attempt;
+    bool active() => mounted && attempt == _attempt;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!voice) {
+        final session = await _apiService.manualSignIn(
+          number,
+          _name.text.trim(),
+          _village.text.trim(),
+          h ? 'hi' : 'en',
+        );
+        if (active()) widget.onSignedIn(session);
+        return;
+      }
+      final token =
+          _loginToken ?? await _apiService.requestRegistrationCall(number);
+      if (!active()) return;
+      setState(() => _loginToken = token);
+      while (active()) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+        if (!active()) return;
+        final session = await _apiService.registrationStatus(token);
+        if (session != null) {
+          if (active() && session.phone == number) {
+            widget.onSignedIn(session);
+          } else if (active()) {
+            throw const FarmerApiException('Phone number mismatch.');
+          }
+          return;
+        }
+      }
+    } on FarmerApiException catch (e) {
+      if (active()) {
+        setState(() {
+          _error = e.message.contains('voice tunnel')
+              ? (h
+                    ? 'कॉल सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें या मैनुअल लॉगिन चुनें।'
+                    : 'Calling is temporarily unavailable. Try again shortly or use Manual Sign In.')
+              : e.message;
+          _loginToken = null;
+        });
+      }
+    } catch (_) {
+      if (active()) {
+        setState(
+          () => _error = h
+              ? 'सर्वर से संपर्क नहीं हुआ। पुनः प्रयास करें।'
+              : 'Could not reach the server. Please try again.',
+        );
+      }
+    } finally {
+      if (active()) setState(() => _busy = false);
+    }
+  }
+
+  Widget _form(bool h) {
+    final voice = _method == _Method.call;
+    Widget field(TextEditingController controller, String label) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextField(
+        controller: controller,
+        enabled: !_busy && _loginToken == null,
+        keyboardType: controller == _phone
+            ? TextInputType.phone
+            : TextInputType.name,
+        decoration: InputDecoration(
+          prefixIcon: Icon(
+            controller == _name
+                ? LucideIcons.user
+                : controller == _village
+                ? LucideIcons.mapPin
+                : LucideIcons.phone,
+          ),
+          labelText: label,
+          hintText: controller == _phone ? '+91 98765 43210' : null,
+        ),
+      ),
+    );
+    return InfoCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            voice
+                ? (h
+                      ? 'कॉल पाने के लिए अपना नंबर दर्ज करें।'
+                      : 'Enter your number to receive a verification call.')
+                : (h
+                      ? 'त्वरित लॉगिन (बिना OTP)'
+                      : 'Quick Sign In (Unverified — no OTP)'),
+            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          if (!voice) ...[
+            field(_name, h ? 'पूरा नाम' : 'Full name'),
+            field(_village, h ? 'गाँव' : 'Village'),
+          ],
+          field(_phone, h ? 'मोबाइल नंबर' : 'Mobile number'),
+          if (voice && _loginToken == null)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _consent,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _consent = value ?? false),
+              title: Text(
+                h
+                    ? 'मैं इस नंबर पर स्वचालित कॉल के लिए सहमत हूँ।'
+                    : 'I agree to receive an automated call at this number.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            )
+          else if (voice) ...[
+            const Icon(
+              LucideIcons.phoneIncoming,
+              color: AppTheme.primaryGreen,
+              size: 36,
+            ),
+            Text(
+              (h
+                  ? 'नाम और गाँव की पुष्टि करें। फिर एकड़, उपकरण, तारीख, समय और अवधि बताकर बुकिंग करें। बुकिंग छोड़ने के लिए 0 दबाएँ।'
+                  : 'Confirm your name and village. Then give the acreage, equipment, date, start time and duration. Press 0 to skip booking. Return here after the call.'),
+            ),
+          ],
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          const SizedBox(height: 16),
+          if (_busy)
+            const LinearProgressIndicator()
+          else
+            FilledButton.icon(
+              icon: Icon(
+                voice ? LucideIcons.phoneCall : LucideIcons.arrowRight,
+              ),
+              onPressed: voice && !_consent ? null : () => _submit(h),
+              label: Text(
+                !voice
+                    ? (h ? 'आगे बढ़ें' : 'Continue as Farmer')
+                    : _loginToken != null
+                    ? (h ? 'स्थिति देखें' : 'Check status')
+                    : (h ? 'मुझे कॉल करें' : 'Call Me'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _apiService = widget.farmerApiService ?? FarmerApiService();
-    _biometricService = widget.biometricService ?? BiometricAuthService();
-    _loadEnrollmentState();
   }
 
   @override
   void dispose() {
-    _tokenCtrl.dispose();
+    _phone.dispose();
+    _name.dispose();
+    _village.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadEnrollmentState() async {
-    final enrolled = await _biometricService.hasCredential('farmer');
-    final name = enrolled
-        ? await _biometricService.enrolledDisplayName('farmer')
-        : null;
-    if (!mounted) return;
-    setState(() {
-      _hasEnrollment = enrolled;
-      _enrolledName = name;
-      _checkingEnrollment = false;
-    });
-  }
-
-  Future<void> _signInWithBiometrics() async {
-    if (_busy) return;
-    final h = AppStrings.of(context).isHindi;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final result = await _biometricService.authenticateForRole(
-        role: 'farmer',
-        isHindi: h,
-      );
-      if (!mounted) return;
-      if (!result.isSuccess) {
-        setState(() => _error = result.message(isHindi: h));
-        return;
-      }
-      // Biometric prompt alone NEVER creates a session — validate on backend.
-      final session = await _apiService.validateSession(
-        result.credential!.token,
-      );
-      if (!mounted) return;
-      widget.onSignedIn(session);
-    } on FarmerApiException catch (e) {
-      if (e.isUnauthorized) {
-        await _biometricService.clearCredential('farmer');
-        if (mounted) {
-          setState(() {
-            _hasEnrollment = false;
-            _enrolledName = null;
-            _error = h
-                ? 'आपका सत्र समाप्त या निरस्त हो गया है। इस फ़ोन को पुनः एनरोल करें।'
-                : e.message;
-          });
-        }
-      } else if (mounted) {
-        setState(() => _error = e.message);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = h
-              ? 'लॉगिन की पुष्टि नहीं हो सकी। पुनः प्रयास करें।'
-              : 'Could not verify sign-in. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _enrollWithVerifiedToken() async {
-    if (_busy) return;
-    final h = AppStrings.of(context).isHindi;
-    final token = _tokenCtrl.text.trim();
-    if (token.isEmpty) {
-      setState(
-        () => _error = h ? 'वेरिफ़ाइड सेशन टोकन दर्ज करें।' : 'Enter a verified session token issued through web or staff setup.',
-      );
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      // Step 1: Verify the token against the real backend BEFORE binding biometrics.
-      final session = await _apiService.validateSession(token);
-      if (!mounted) return;
-      // Step 2: Require live native fingerprint/face confirmation to bind credential.
-      final enroll = await _biometricService.enrollCredential(
-        credential: BiometricCredential(
-          role: 'farmer',
-          accountId: session.phone,
-          token: token,
-          displayName: session.name,
-        ),
-        isHindi: h,
-      );
-      if (!mounted) return;
-      if (!enroll.isSuccess) {
-        setState(() => _error = enroll.message(isHindi: h));
-        return;
-      }
-      _tokenCtrl.clear();
-      setState(() {
-        _hasEnrollment = true;
-        _enrolledName = session.name;
-        _showEnrollment = false;
-      });
-      widget.onSignedIn(session);
-    } on FarmerApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = h
-              ? 'एनरोलमेंट पूरा नहीं हो सका। पुनः प्रयास करें।'
-              : 'Enrollment failed. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   @override
@@ -222,24 +289,40 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    h
-                        ? 'फिंगरप्रिंट से सुरक्षित रूप से साइन इन करें'
-                        : 'Sign in securely with your fingerprint',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: AppTheme.textSecondary,
+                  const SizedBox(height: 14),
+                  // Mode switcher: AI Call vs Manual (unverified)
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAECE6),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    textAlign: TextAlign.center,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _ModeTab(
+                            label: h ? 'AI कॉल लॉगिन' : 'AI Call Sign In',
+                            active: _method == _Method.call,
+                            onTap: () => _choose(_Method.call),
+                          ),
+                        ),
+                        Expanded(
+                          child: _ModeTab(
+                            label: h ? 'मैनुअल लॉगिन' : 'Manual Sign In',
+                            active: _method != _Method.call,
+                            onTap: () => _choose(_Method.manual),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  if (_checkingEnrollment)
-                    const Center(child: CircularProgressIndicator())
-                  else if (_showEnrollment)
-                    _buildEnrollmentCard(h)
-                  else
-                    _buildBiometricCard(h),
+                  const SizedBox(height: 16),
+                  _form(h),
+                  if (_loginToken != null)
+                    TextButton(
+                      onPressed: () => _choose(_Method.call),
+                      child: Text(h ? 'प्रतीक्षा बंद करें' : 'Stop waiting'),
+                    ),
                 ],
               ),
             ),
@@ -248,201 +331,40 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
       ),
     );
   }
+}
 
-  Widget _buildBiometricCard(bool h) {
-    return InfoCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppTheme.primaryGreenSoft,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Icon(
-                LucideIcons.fingerprintPattern,
-                size: 38,
-                color: AppTheme.primaryGreen,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _hasEnrollment
-                ? (h
-                      ? '${_enrolledName ?? "आपका खाता"} तैयार है'
-                      : '${_enrolledName ?? "Your account"} is enrolled')
-                : (h
-                      ? 'इस फ़ोन पर कोई खाता एनरोल नहीं है'
-                      : 'No account enrolled on this phone'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _hasEnrollment
-                ? (h
-                      ? 'जारी रखने के लिए अपना फिंगरप्रिंट सत्यापित करें। पिन या पासवर्ड का उपयोग नहीं होता।'
-                      : 'Verify your fingerprint to continue. Device PIN or password fallback is disabled.')
-                : (h
-                      ? 'पहली बार सेटअप या नए फ़ोन के लिए सत्यापित वेब/स्टाफ़ एनरोलमेंट टोकन का उपयोग करें।'
-                      : 'For first-time setup or a new phone, enroll using a verified web or staff-issued session token.'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.dangerRed),
-              ),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppTheme.dangerRed,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          ElevatedButton.icon(
-            onPressed: _busy ? null : _signInWithBiometrics,
-            icon: _busy
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(LucideIcons.fingerprintPattern),
-            label: Text(
-              h ? 'फिंगरप्रिंट से साइन इन करें' : 'Sign in with Fingerprint',
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _error = null;
-                    _showEnrollment = true;
-                  }),
-            icon: const Icon(LucideIcons.shieldCheck, size: 18),
-            label: Text(
-              h
-                  ? 'पहली बार सेटअप / नया डिवाइस रिकवरी'
-                  : 'One-time setup / Recover device',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+class _ModeTab extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
 
-  Widget _buildEnrollmentCard(bool h) {
-    return InfoCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            h ? 'सत्यापित डिवाइस एनरोलमेंट' : 'Verified Device Enrollment',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+  const _ModeTab({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          color: active ? AppTheme.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: active ? AppTheme.softShadow : null,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppTheme.primaryGreen : AppTheme.textSecondary,
           ),
-          const SizedBox(height: 6),
-          Text(
-            h
-                ? 'नए या खोए हुए फ़ोन को जोड़ने के लिए पहले वेब या धरती स्टाफ़ से अपना सत्यापित सेशन टोकन प्राप्त करें। फिर उसे फिंगरप्रिंट से लॉक करें।'
-                : 'Link an existing verified farmer account using a verified session token issued via web sign-in or staff-assisted recovery, then bind it to your fingerprint.',
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFFBEB),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.accentAmber),
-            ),
-            child: Text(
-              h
-                  ? 'नोट: बिना वेब/स्टाफ़ सत्यापन के नए किसान के लिए स्वयं-सेवा मोबाइल एनरोलमेंट अभी उपलब्ध नहीं है।'
-                  : 'Cutover note: Self-service enrollment for brand-new mobile-only farmers requires a backend enrollment/recovery endpoint (not yet added).',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF92400E),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: _tokenCtrl,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: h ? 'वेरिफ़ाइड सेशन टोकन' : 'Verified session token',
-              prefixIcon: const Icon(LucideIcons.keyRound),
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _error!,
-              style: const TextStyle(
-                color: AppTheme.dangerRed,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            onPressed: _busy ? null : _enrollWithVerifiedToken,
-            icon: _busy
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(LucideIcons.fingerprintPattern),
-            label: Text(
-              h
-                  ? 'सत्यापित करें और फिंगरप्रिंट जोड़ें'
-                  : 'Verify & Enable Fingerprint',
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _error = null;
-                    _showEnrollment = false;
-                  }),
-            child: Text(h ? 'वापस जाएं' : 'Back to biometric sign-in'),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -17,7 +17,6 @@ import 'screens/profile_screen.dart';
 import 'screens/rental/rental_home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/start_screen.dart';
-import 'services/biometric_auth_service.dart';
 import 'services/draft_store.dart';
 import 'services/farmer_api_service.dart';
 import 'theme/app_theme.dart';
@@ -63,7 +62,6 @@ class DhartiApp extends StatefulWidget {
   final DraftStore draftStore;
   final Locale initialLocale;
   final FarmerApiService? farmerApiService;
-  final BiometricAuthService? biometricService;
 
   const DhartiApp({
     super.key,
@@ -71,7 +69,6 @@ class DhartiApp extends StatefulWidget {
     required this.draftStore,
     this.initialLocale = const Locale('en'),
     this.farmerApiService,
-    this.biometricService,
   });
 
   @override
@@ -188,7 +185,6 @@ class _DhartiAppState extends State<DhartiApp> {
               ),
               _EntryFlow.farmerSignIn => FarmerSignInScreen(
                 farmerApiService: widget.farmerApiService,
-                biometricService: widget.biometricService,
                 onSignedIn: _onFarmerSignedIn,
                 onBack: () => setState(() => _flow = _EntryFlow.start),
                 onToggleLanguage: _toggleLanguage,

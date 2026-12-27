@@ -147,7 +147,7 @@ function openSupabaseRegistrations(env = process.env) {
         .maybeSingle()
       if (chkErr) throw chkErr
       if (verifiedFarmer) {
-        const err = new Error('This mobile number is already verified. Use your enrolled biometrics or contact staff for recovery.')
+        const err = new Error('This mobile number is already verified. Use AI Call Sign In.')
         err.code = 'VERIFIED_EXISTS'
         throw err
       }
@@ -409,7 +409,7 @@ function createMemoryRegistrations() {
     async manualSignIn({ name, village, phone, language = 'en' }) {
       const verified = [...farmers.values()].find((f) => f.phone === phone && f.phone_verified)
       if (verified) {
-        const err = new Error('This mobile number is already verified. Use your enrolled biometrics or contact staff for recovery.')
+        const err = new Error('This mobile number is already verified. Use AI Call Sign In.')
         err.code = 'VERIFIED_EXISTS'
         throw err
       }

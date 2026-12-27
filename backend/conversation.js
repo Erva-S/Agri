@@ -119,7 +119,7 @@ async function interpret(apiKey, field, text, lang) {
 
 function createConversation(apiKey, understand=interpret, save) {
   const calls=new Map()
-  return async function respond(origin,initial,body,turn,session,profile) {
+  return async function respond(origin,initial,body,turn,session,profile,bookingCatalog) {
     const id=body.CallSid
     const voice=new VoiceResponse()
     let state=calls.get(id)
@@ -148,6 +148,25 @@ function createConversation(apiKey, understand=interpret, save) {
       return voice.toString()
     }
 
+    async function book(answer) {
+      state.busy=true
+      try {
+        const next=await require('./mobile/voice-booking').advance(state,lang.locale,answer,bookingCatalog)
+        if(next.done) {
+          const saved=await save(id,state.name,state.village,lang.locale,false,next.booking)
+          return finish(next.message(saved))
+        }
+        const gather=voice.gather({
+          ...next.input,timeout:9,actionOnEmptyResult:true,method:'POST',
+          action:origin+'/api/handle-keypress?turn='+(++state.turn)+(session?'&session='+session:'')
+        })
+        say(gather,next.prompt)
+        return voice.toString()
+      } catch { return finish(lang.failed) }
+      finally { state.busy=false }
+    }
+
+    if(!initial && state.rental) return book(body)
     if(!initial) {
       const clear=body.Confidence==null || Number(body.Confidence)>=0.5
       const choiceKey=decision(body,state.step)
@@ -177,6 +196,7 @@ function createConversation(apiKey, understand=interpret, save) {
           state[state.step]=state.candidate
           delete state.candidate
           if(state.step==='village' && !state.phone){
+            if(bookingCatalog) return book(null)
             try { state.busy=true; await save(id,state.name,state.village,lang.locale) }
             catch { return finish(lang.failed) }
             return finish(lang.done)

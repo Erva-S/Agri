@@ -152,8 +152,7 @@ class FarmerApiException implements Exception {
   String toString() => message;
 }
 
-/// Client for non-calling Farmer backend APIs (session validation, fields,
-/// and bookings). Contains no AI call, Twilio, or Sarvam endpoints.
+/// Farmer backend client. Voice provider credentials stay on the server.
 class FarmerApiService {
   FarmerApiService({http.Client? client, String? baseUrl})
     : _client = client ?? http.Client(),
@@ -164,6 +163,86 @@ class FarmerApiService {
 
   final http.Client _client;
   final String _baseUrl;
+
+  Future<Map<String, dynamic>> _signInRequest(
+    String path, {
+    Map<String, dynamic>? data,
+    String? loginToken,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/api/$path');
+    final response =
+        await (loginToken == null
+                ? _client.post(
+                    uri,
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode(data),
+                  )
+                : _client.get(uri, headers: {'x-login-token': loginToken}))
+            .timeout(const Duration(seconds: 25));
+    if (path == 'farmer/manual-signin' && response.statusCode == 409) {
+      throw const FarmerApiException(
+        'This number is already verified. Use AI Call Sign In.',
+      );
+    }
+    final body =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw FarmerApiException(
+        body['error'] as String? ?? 'Sign-in unavailable.',
+      );
+    }
+    return body;
+  }
+
+  Future<FarmerSession> manualSignIn(
+    String phone,
+    String name,
+    String village,
+    String language,
+  ) async {
+    final body = await _signInRequest(
+      'farmer/manual-signin',
+      data: {
+        'phone': phone,
+        'name': name,
+        'village': village,
+        'language': language,
+      },
+    );
+    return validateSession(body['sessionToken'] as String);
+  }
+
+  Future<String> requestRegistrationCall(String phone) async {
+    final body = await _signInRequest(
+      'call',
+      data: {
+        'phone': phone,
+        'mobileSignIn': true,
+        'bookEquipment': true,
+        'consent': true,
+      },
+    );
+    final token = body['loginToken'];
+    if (token is! String || token.isEmpty) {
+      throw const FarmerApiException('Missing call confirmation.');
+    }
+    return token;
+  }
+
+  Future<FarmerSession?> registrationStatus(String loginToken) async {
+    final body = await _signInRequest('call/status', loginToken: loginToken);
+    if (body['status'] == 'pending') return null;
+    if (body['status'] != 'verified') {
+      throw const FarmerApiException(
+        'Call expired. Please request another call.',
+      );
+    }
+    final session = await validateSession(body['sessionToken'] as String);
+    if (!session.verified) {
+      throw const FarmerApiException('Phone verification failed.');
+    }
+    return session;
+  }
 
   Future<int> capacity(
     String token,
@@ -217,7 +296,7 @@ class FarmerApiService {
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 401 || res.statusCode == 403) {
         throw const FarmerApiException(
-          'Your session expired or was revoked. Please re-enroll this device.',
+          'Your session expired or was revoked. Please sign in again.',
           isUnauthorized: true,
         );
       }

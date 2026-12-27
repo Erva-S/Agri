@@ -189,7 +189,7 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   const url='http://127.0.0.1:'+server.address().port
 
   const callRes=await fetch(url+'/api/call',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({phone,consent:true,aadhaarLast4:'4321'})})
+    body:JSON.stringify({phone,consent:true,mobileSignIn:true,bookEquipment:true})})
   assert.equal(callRes.status,202)
   const {loginToken}=await callRes.json()
   assert.match(loginToken,/^[a-f0-9]{64}$/)
@@ -212,13 +212,23 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
     const sig=twilio.getExpectedTwilioSignature('mock',origin+p,body)
     const r=await fetch(hookBase+p,{method:'POST',body:new URLSearchParams(body),headers:{'X-Twilio-Signature':sig}})
     assert.equal(r.status,200)
+    return r.text()
   }
   await sendHook('/api/voice',{})
   await sendHook('/api/handle-keypress?turn=1',{Digits:'1'})
   await sendHook('/api/handle-keypress?turn=2',{SpeechResult:'Kiran Patel'})
   await sendHook('/api/handle-keypress?turn=3',{Digits:'1'})
   await sendHook('/api/handle-keypress?turn=4',{SpeechResult:'Anand'})
-  await sendHook('/api/handle-keypress?turn=5',{Digits:'1'})
+  assert.match(await sendHook('/api/handle-keypress?turn=5',{Digits:'1'}),/How many acres/)
+  assert.match(await sendHook('/api/handle-keypress?turn=6',{SpeechResult:'4.5 acres'}),/Which equipment/)
+  await sendHook('/api/handle-keypress?turn=7',{SpeechResult:'Seed Drill'})
+  await sendHook('/api/handle-keypress?turn=8',{Digits:'12012040'})
+  await sendHook('/api/handle-keypress?turn=9',{SpeechResult:'9 AM'})
+  const review=await sendHook('/api/handle-keypress?turn=10',{Digits:'2'})
+  assert.match(review,/Seed Drill.*4.5 acres.*2 hours.*Press 1/)
+  assert.equal((await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json()).status,'pending')
+  assert.match(await sendHook('/api/handle-keypress?turn=11',{Digits:'1'}),/Request submitted/)
+  await sendHook('/api/handle-keypress?turn=11',{Digits:'1'})
 
   const verifiedPayload = await (await fetch(url+'/api/call/status',{headers:{'x-login-token':loginToken}})).json()
   assert.equal(verifiedPayload.status,'verified')
@@ -227,6 +237,12 @@ test('loginToken status transitions: pending -> verified, wrong token, and expir
   assert.equal(verifiedPayload.language,'en-IN')
   assert.equal(verifiedPayload.phone,phone)
   assert.match(verifiedPayload.sessionToken,/^[a-f0-9]{64}$/)
+  const {bookings}=await (await fetch(url+'/api/farmer/bookings',{headers:{'x-farmer-session':verifiedPayload.sessionToken}})).json()
+  assert.equal(bookings.length,1)
+  assert.equal(bookings[0].services.code,'SEED_DRILL')
+  assert.equal(bookings[0].fields.area_acres,4.5)
+  assert.equal(bookings[0].requested_slot_start,'2040-01-12T03:30:00.000Z')
+  assert.equal(bookings[0].requested_slot_end,'2040-01-12T05:30:00.000Z')
 
   // Manual sign-in must NOT overwrite or expose verified farmer's data
   const manualBlocked = await fetch(url+'/api/farmer/manual-signin',{
