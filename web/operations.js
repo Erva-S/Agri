@@ -69,6 +69,33 @@ function report(){
  table('Booking pipeline · all dates','Status|Count|Value',['pending','approved','rejected','completed','cancelled'].map(s=>{const a=d.orders.filter(b=>b.status===s);return [s,a.length,money(sum(a,b=>b.estimate))]}))+
  table('Payment methods','Method|Total',['Cash','UPI','Khata'].map(k=>[k,money(k==='Khata'?sum(revenue.filter(e=>order(e.booking)?.payment_method===k)):sum(cash.filter(e=>(e.info.method||d.events.find(x=>x.id===e.info.original)?.info.method)===k)))]))
 }
+function ongoingKhata(){
+ const bills=d.orders.filter(b=>b.payment_method==='Khata'&&due(b)>0)
+ const sample=!bills.length
+ const example=[
+  ['15 Dec 2026','Tractor + Rotavator · 5 hours',5000],
+  ['18 Dec 2026','Cash payment',-2000],
+  ['22 Dec 2026','Seed drill · 2 acres',1800],
+  ['26 Dec 2026','UPI payment',-1000]
+ ]
+ const billed=sample?sum(example,x=>Math.max(x[2],0)):sum(bills,b=>b.estimate)
+ const received=sample?sum(example,x=>Math.max(-x[2],0)):sum(bills,paid)
+ const percent=Math.round(received/billed*100)
+ let balance=0
+ const entries=sample?example.map(([day,label,amount])=>{
+  balance+=amount
+  return [day,label,(amount<0?'−':'+')+money(Math.abs(amount)),money(balance)]
+ }):bills.map(b=>[b.booking_code,machine(b.machine_id),money(paid(b)),money(due(b))])
+ return `<article class="khata-progress ${sample?'example':''}">
+ <div class="khata-top"><b>● Ongoing Khata</b><span>${sample?'Illustrative example · No payment due on this example':bills.length+' open '+(bills.length===1?'bill':'bills')}</span></div>
+ <div class="khata-amount">${money(billed-received)} <span>remaining</span></div>
+ <progress aria-label="Share of bills paid" value="${received}" max="${billed}"></progress>
+ <div class="khata-top"><span>${money(received)} paid of ${money(billed)}</span><b>${percent}% paid</b></div>
+ <details><summary>${sample?'View example transactions':'View open bills'}</summary>
+ <div class="sheet"><table><thead><tr>${(sample?['Date','Activity','Change','Balance']:['Booking','Equipment','Paid','Due']).map(x=>'<th>'+x+'</th>').join('')}</tr></thead>
+ <tbody>${entries.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></details>
+ </article>${sample?'<h2>Your account</h2>':''}`
+}
 function render(){
  $('#title').textContent=tab
  $('#nav').innerHTML=allowed[d.role].map(x=>'<button data-tab="'+x+'" class="'+(tab===x?'active':'')+'">'+x+'</button>').join('')
@@ -87,7 +114,7 @@ function render(){
  case 'My farms':h=actions('farm')+table('Saved plots','Name|Village|District|Crop|Area|Acres|GPS pin',d.fields.map(f=>[f.name,f.village,f.district,f.crop,f.original_area+' '+f.original_unit,f.area_acres,f.pin]));break
  case 'Payments':case 'My Khata':{
  const [total,limit,left]=balances()
- h=(mine?cards({Outstanding:money(total),'Credit limit':money(limit),Available:money(left),Paid:money(sum(d.orders,paid))}):isAdmin()?actions('payment','credit','correction')+table('Farmer balances','Name|Phone|Due|Limit|Available',d.people.map(f=>[f.full_name,f.phone,...balances(f.id).map(money)])):actions('payment'))+
+ h=(mine?ongoingKhata()+cards({Outstanding:money(total),'Credit limit':money(limit),Available:money(left),Paid:money(sum(d.orders,paid))}):isAdmin()?actions('payment','credit','correction')+table('Farmer balances','Name|Phone|Due|Limit|Available',d.people.map(f=>[f.full_name,f.phone,...balances(f.id).map(money)])):actions('payment'))+
  table('Bills · GST ₹0','Booking|Farmer|Equipment|Work|Rate|Method|Bill|Paid|Pending',d.orders.filter(b=>b.status==='completed').map(b=>{
  const w=job(b)?.work||{}
  return [b.booking_code,person(b.farmer_id),machine(b.machine_id),w.days?w.days+' days + '+w.lateDays+' late':(w.hours??'—')+' h / '+(w.actualAcres??'—')+' ac',money(b.rate)+' '+b.billing_unit,b.payment_method,money(b.estimate),money(paid(b)),money(due(b))]}))+
@@ -195,6 +222,7 @@ async function request(path='',body){
 async function load(){
  try{
  d=await request()
+ for(const item of d.fleet)if(item.machines)item.machines.name=equipmentName(item.machines.name)
  const role=d.role
  $('#role').textContent=role
  $('#back').href='/'+(role==='farmer'?'farmer-dashboard':role)+'.html'
@@ -245,7 +273,7 @@ $('#cancel').onclick=()=>$('dialog').close()
 $('#refresh').onclick=load
 $('#print').onclick=()=>window.print()
 $('#csv').onclick=()=>{
- const data=[...document.querySelectorAll('h2,tr')].map(r=>[...(r.cells||[r])].map(c=>'"'+c.textContent.replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
+ const data=[...document.querySelectorAll('h2,tr:not(.example tr)')].map(r=>[...(r.cells||[r])].map(c=>'"'+c.textContent.replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['\ufeff',data],{type:'text/csv;charset=utf-8'}))
  a.download='Dharti-'+tab+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)

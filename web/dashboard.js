@@ -124,7 +124,7 @@ function results(){
   $('#results').innerHTML=`<div class="line"><h2>${filtered?tr('Equipment|उपकरण|સાધનો|उपकरणे')+' ('+rows.length+')':tr('Popular near you|पास के लोकप्रिय उपकरण|નજીકનાં લોકપ્રિય સાધનો|जवळची लोकप्रिय उपकरणे')}</h2>
   ${filtered?btn('reset',tr('Clear filters|फ़िल्टर हटाएँ|ફિલ્ટર દૂર કરો|फिल्टर काढा'),'link'):'<small>Demo catalog</small>'}</div>
   <div class="grid">${(filtered?rows:rows.slice(0,3)).map(m=>`<article class="machine">
-    <button class="photo" ${machinePhoto(m)} data-do="book:${machines.indexOf(m)}" aria-label="${esc(m.name)}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}${m.isDemo?' · Demo':''}</span></button>
+    <button class="photo" ${machinePhoto(m)} data-do="book:${machines.indexOf(m)}" aria-label="${esc(m.name)}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}</span></button>
     <button aria-label="Save ${esc(m.name)}" aria-pressed="${data.likes.includes(m.i)}" data-do="like:${m.i}" class="circle heart">${icon('heart')}</button>
     <div class="body"><div class="line"><strong>${esc(m.name)}</strong>${m.rating?`<b><em>★</em> ${m.rating}</b>`:''}</div>
     <p>${m.hp?`${icon('bolt')}${m.hp} HP · `:''}${m.km!=null?`${icon('pin')}${m.km} km `:''}<small class="operator">${icon('user')} ${tr('Operator included|ऑपरेटर सहित|ઓપરેટર સાથે|ऑपरेटरसह')}</small></p>

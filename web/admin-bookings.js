@@ -44,7 +44,7 @@ async function adminBookings(headers,force=false){
    }
    add('strong',[b.booking_code,b.status,b.source_channel].join(' · '))
    add('p',b.farmers.full_name+' · '+b.farmers.phone)
-   add('p',[b.machines?.name,d.area+' '+d.unit,d.crop,d.village,d.notes].filter(Boolean).join(' · '))
+   add('p',[equipmentName(b.machines?.name),d.area+' '+d.unit,d.crop,d.village,d.notes].filter(Boolean).join(' · '))
    add('p',new Date(b.requested_slot_start).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+d.hours+' hr × ₹'+b.rate+' · '+b.payment_method)
    add('strong','Estimate ₹'+b.estimate)
    if(req.transcript)add('p',(req.detected_language||'Voice')+' · '+req.transcript)
