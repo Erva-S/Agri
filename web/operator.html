@@ -32,7 +32,7 @@ tr:last-child td{border-bottom:0}
 <body>
 <div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
 <header id="header"></header>
-<main class="wrap">
+<main class="wrap"><a href="/operations.html" style="display:inline-block;background:#205336;color:white;border-radius:14px;padding:14px 20px;margin:16px 0;text-decoration:none">Field work · Payments & tools →</a>
   <section class="panel">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
@@ -226,70 +226,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         meta.textContent = [j.farmers?.full_name, j.farmers?.phone, j.farmers?.village].filter(Boolean).join(' · ')
         card.append(badge, h3, meta)
 
-        if (j.status === 'assigned') {
-          const row = document.createElement('div')
-          row.className = 'op-row'
-          const startInput = document.createElement('input')
-          startInput.type = 'number'; startInput.step = '0.1'; startInput.min = '0'
-          startInput.placeholder = 'Start meter (hrs)'
-          const startBtn = document.createElement('button')
-          startBtn.className = 'primary'; startBtn.textContent = 'Start Job'
-          startBtn.onclick = async () => {
-            if (!startInput.value) return startInput.focus()
-            startBtn.disabled = true
-            const res = await fetch('/api/operator/jobs/' + j.id + '/start', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ startMeter: startInput.value })
-            })
-            if (res.ok) { statusEl.textContent = j.job_code + ' started.'; await loadOverview() }
-            else { statusEl.textContent = 'Check start meter reading.'; startBtn.disabled = false }
-          }
-          row.append(startInput, startBtn)
-          card.append(row)
-        } else {
-          const sRow = document.createElement('div')
-          sRow.className = 'op-row'
-          const sIn = document.createElement('input')
-          sIn.type = 'number'; sIn.step = '0.1'; sIn.placeholder = 'Start meter'; sIn.value = note.startMeter ?? ''
-          const eIn = document.createElement('input')
-          eIn.type = 'number'; eIn.step = '0.1'; eIn.placeholder = 'End meter'
-          sRow.append(sIn, eIn)
-
-          const aRow = document.createElement('div')
-          aRow.className = 'op-row'
-          const acIn = document.createElement('input')
-          acIn.type = 'number'; acIn.step = '0.1'; acIn.placeholder = 'Actual acres'
-          const phIn = document.createElement('input')
-          phIn.placeholder = 'Photo / field note'
-          aRow.append(acIn, phIn)
-
-          const confirmLbl = document.createElement('label')
-          confirmLbl.className = 'agree'
-          confirmLbl.style.marginTop = '10px'
-          const chk = document.createElement('input')
-          chk.type = 'checkbox'
-          confirmLbl.append(chk, document.createTextNode(' Farmer confirmed work on screen'))
-
-          const compBtn = document.createElement('button')
-          compBtn.className = 'primary'
-          compBtn.style.marginTop = '8px'
-          compBtn.textContent = 'Complete & Generate Bill'
-          compBtn.onclick = async () => {
-            compBtn.disabled = true
-            const res = await fetch('/api/operator/jobs/' + j.id + '/complete', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                startMeter: sIn.value, endMeter: eIn.value, actualAcres: acIn.value,
-                photoNote: phIn.value, farmerConfirmed: chk.checked
-              })
-            })
-            const p = await res.json().catch(() => ({}))
-            if (res.ok) { statusEl.textContent = `${j.job_code} completed. Final bill: ₹${p.finalAmount} (GST ₹0 Exempt).`; await loadOverview() }
-            else { statusEl.textContent = p.error || 'Check meter, acres & farmer confirmation.'; compBtn.disabled = false }
-          }
-          card.append(sRow, aRow, confirmLbl, compBtn)
-        }
-
+        const work = document.createElement('a')
+        work.href = '/operations.html?tab=' + (j.billing_unit === 'per_day' ? 'Tools' : 'Work')
+        work.textContent = j.billing_unit === 'per_day' ? 'Checkout & returns →' : 'Start, pause or complete field work →'
+        card.append(work)
         const bdRow = document.createElement('div')
         bdRow.className = 'op-row'
         const bdDesc = document.createElement('input')
@@ -302,7 +242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           bdBtn.disabled = true
           const res = await fetch('/api/operator/jobs/' + j.id + '/breakdown', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ meterReading: note.startMeter || 0, description: bdDesc.value.trim() })
+            body: JSON.stringify({ meterReading: Number(prompt('Current meter reading','0')) || 0, description: bdDesc.value.trim() })
           })
           if (res.ok) { statusEl.textContent = 'Breakdown sent to Mechanic and Farmer alerted.'; await loadOverview() }
           else { statusEl.textContent = 'Could not report breakdown.'; bdBtn.disabled = false }

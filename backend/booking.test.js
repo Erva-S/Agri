@@ -24,7 +24,8 @@ test('Gujarati original unit wins, fabricated crop ignored, alternatives localiz
 })
 test('English estimate needs explicit duration and supported payment',()=>{
  const d=normalize('3 acres of land, tractor for wheat cultivation tomorrow at 8 AM',{equipment:'tractor',area:3,unit:'acres',crop:'wheat',cropEvidence:'wheat',time:'08:00'},now)
- assert.deepEqual(validate({...d,village:'Anand',payment:'Khata'},items,+now).missing,['hours','payment'])
+ assert.deepEqual(validate({...d,village:'Anand',payment:'Khata'},items,+now).missing,['hours'])
+ assert.deepEqual(validate({...d,village:'Anand',payment:'Card'},items,+now).missing,['hours','payment'])
  assert.ok(validate({equipment:'tractor'},items).missing.includes('date'))
 })
 test('voice draft, clarification, quote delivery, explicit confirmation and duplicate audio',async t=>{

@@ -25,7 +25,7 @@
 <body>
 <div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
 <header id="header"></header>
-<main class="wrap">
+<main class="wrap"><a href="/operations.html" style="display:inline-block;background:#205336;color:white;border-radius:14px;padding:14px 20px;margin:16px 0;text-decoration:none">Maintenance · Parts & service →</a>
   <section class="panel">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
@@ -147,6 +147,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
   await loadFleet()
+  setInterval(()=>{if(!document.hidden&&!document.activeElement.matches('input,select,textarea'))loadFleet()},20000)
 })
 </script>
 </body>

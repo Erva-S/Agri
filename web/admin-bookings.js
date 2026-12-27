@@ -25,11 +25,11 @@ async function adminBookings(headers,force=false){
     const st=document.createElement('strong');st.textContent=val
     c.append(s,st);finCards.append(c)
    }
-   addStat('Approved Revenue','₹'+approvedRev.toLocaleString('en-IN'))
+   addStat('Approved + completed value','₹'+approvedRev.toLocaleString('en-IN'))
    addStat('Pending Pipeline','₹'+pendingRev.toLocaleString('en-IN'))
    addStat('Bookings (Approved / Pending)',approvedCount+' / '+pendingCount)
    const pmText=Object.entries(methods).map(([k,v])=>k+': ₹'+v.toLocaleString('en-IN')).join(' · ')||'No approved payments yet'
-   addStat('Payment Breakdown',pmText)
+   addStat('Booking method · not collections',pmText)
    finBox.hidden=false
   }
   queue.replaceChildren()

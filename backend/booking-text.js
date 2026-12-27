@@ -5,7 +5,7 @@ const words={
  tooLarge:'Please send a voice note under 5 MB.|कृपया 5 एमबी से छोटा वॉइस नोट भेजें।|5 એમબીથી નાની વૉઇસ નોટ મોકલો.|5 एमबी पेक्षा लहान व्हॉइस नोट पाठवा.',
  equipment:'equipment|मशीन|સાધન|यंत्र',date:'date|तारीख|તારીખ|तारीख',time:'time with AM or PM|सुबह या शाम के साथ समय|સવાર કે સાંજ સાથે સમય|सकाळ किंवा संध्याकाळची वेळ',
  hours:'hours of use|कितने घंटे|કેટલા કલાક|किती तास',area:'land area|जमीन का माप|જમીનનું માપ|क्षेत्रफळ',unit:'unit of area|एकड़ या बीघा आदि|એકર કે વીઘા વગેરે|एकर किंवा बिघा',
- crop:'crop|फसल|પાક|पीक',village:'village|गाँव|ગામ|गाव',payment:'Cash or UPI|कैश या यूपीआई|રોકડ કે યુપીઆઈ|रोख किंवा यूपीआय',
+ crop:'crop|फसल|પાક|पीक',village:'village|गाँव|ગામ|गाव',payment:'Cash, UPI or Khata|कैश, यूपीआई या खाता|રોકડ, યુપીઆઈ કે ખાતું|रोख, यूपीआय किंवा खाते',
  missing:'Please tell me|कृपया बताएं|કૃપા કરી જણાવો|कृपया सांगा',
  unclear:'Please send a clearer, short voice note.|कृपया छोटा और साफ वॉइस नोट फिर भेजें।|કૃપા કરી ટૂંકો સ્પષ્ટ અવાજ સંદેશ ફરી મોકલો.|कृपया छोटा स्पष्ट आवाज संदेश पुन्हा पाठवा.',
  processing:'I am checking your voice note.|आपका संदेश समझ रहे हैं।|તમારો સંદેશ સમજી રહ્યા છીએ.|तुमचा संदेश समजून घेत आहोत.',
@@ -32,9 +32,10 @@ function message(f,status,d={},opts={}){
  const name=f.full_name+', '
  if(opts.missing)return name+t('missing')+' '+opts.missing.map(t).join(', ')+'.'
  if(status==='options')return name+t(status)+' '+opts.alternatives.map((iso,i)=>(i+1)+') '+timeParts(iso).join(' ')).join(', ')
+ if(status==='credit')return name+['Credit limit exceeded. Choose cash or UPI.','खाता सीमा पूरी है। नकद या यूपीआई चुनें।','ખાતાની મર્યાદા પૂરી છે. રોકડ અથવા યુપીઆઈ પસંદ કરો.','खाते मर्यादा संपली. रोख किंवा यूपीआय निवडा.'][i]
  if(!d.date)return name+t(status)
  const village=d.village?.replace(/^I am from\s+/i,'')
- const bill=[opts.demo?t('demo'):'',t(d.equipment),d.area+' '+t(d.unit),t(d.crop),village,d.date,d.time+(i===0?' IST':''),d.hours+' '+t('hour'),t(d.payment),d.notes,t('estimate')+' ₹'+opts.total].filter(Boolean)
+ const bill=[opts.demo?t('demo'):'',t(d.equipment),d.area+' '+t(d.unit),t(d.crop),village,d.date,d.time+(i===0?' IST':''),d.days?d.days+' '+['days','दिन','દિવસ','दिवस'][i]:d.hours+' '+t('hour'),t(d.payment),d.notes,(status==='completed'?['Final bill','अंतिम बिल','અંતિમ બિલ','अंतिम बिल'][i]:t('estimate'))+' ₹'+opts.total].filter(Boolean)
  const summary=bill.join(', ')+'. '
  const outcome=t(status)+(opts.reason?' — '+opts.reason:'')
  return name+(status==='review'?summary+outcome:outcome+' '+(opts.code||'')+'. '+summary)

@@ -38,7 +38,11 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   const store = cloud && (services.store || require('./supabase')(env))
   const auth = cloud && require('./farmer-auth')(app, store, env)
   const wa = services.wa || require('./openwa')(env)
-  wa.enabled = env.OPENWA_ENABLED === 'true'
+  // Only configured gateways may claim messages from the shared Supabase queue.
+  wa.enabled = env.OPENWA_ENABLED === 'true' && Boolean(services.wa ||
+    [env.OPENWA_BASE_URL, env.OPENWA_API_KEY, env.OPENWA_SESSION_ID, env.OPENWA_SENDER_NUMBER]
+      .every(value => value?.trim()))
+  app.locals.deliveryEnabled = wa.enabled
   const jobs = cloud && require('./workflow')(db.connection, store, wa, async id =>
     (await connect(sid, token, { timeout: 5000 }).calls(id).fetch()).status, auth.saved)
   app.jobs = jobs
@@ -83,7 +87,7 @@ function createApp(env = process.env, connect = twilio, understand, db, services
     })))
     next()
   })
-  app.webhooks.post(['/api/voice', '/api/handle-keypress', '/api/call-status'], express.urlencoded({ extended: false, limit: '16kb' }), async (req, res) => {
+  app.webhooks.post(['/api/voice', '/api/handle-keypress', '/api/call-status', '/api/missed-call'], express.urlencoded({ extended: false, limit: '16kb' }), async (req, res) => {
     if (!origin || !token || !sid) return res.sendStatus(503)
     if (req.body?.AccountSid !== sid || !req.body.CallSid) return res.sendStatus(403)
     const signature = req.get('X-Twilio-Signature')
@@ -95,6 +99,14 @@ function createApp(env = process.env, connect = twilio, understand, db, services
       return res.sendStatus(403)
     }
     const id = req.body.CallSid
+    if(req.path==='/api/missed-call'){
+      if(!signature||!cloud||!valid(req.body.From)||!/^CA[a-f0-9]{32}$/i.test(id))return res.sendStatus(403)
+      const key=id.slice(2).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5')
+      try{
+        await store.api('rpc/dharti_record','POST',{k:'missed',token:key,who:'twilio',payload:{phone:req.body.From,reason:'Incoming call · callback requested'}})
+        return res.type('text/xml').send('<Response><Reject/></Response>')
+      }catch{return res.sendStatus(503)}
+    }
     if (req.path === '/api/call-status') {
       if (!cloud || !signature) return res.sendStatus(403)
       jobs.ended(id, req.body.CallStatus)
@@ -143,6 +155,7 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   })
   const staff = require('./staff-auth')(app, env, store || null)
   if (cloud) require('./admin')(app, store, wa, env, staff)
+  if (cloud && store.api) require('./operations').install(app,store,auth,staff,env)
   if (cloud && store.api) app.rentals = require('./rentals')(app, store, auth, wa, env, db.connection)
   app.use(express.static(path.join(__dirname, '..', 'web')))
   app.get('/api/health', (req, res) => res.json({ ok: true }))
@@ -238,9 +251,10 @@ if (require.main === module) {
   if (port === webhookPort) throw new Error('PORT and WEBHOOK_PORT must differ')
   const app = createApp()
   app.whatsapp?.start?.()
-  if (app.rentals) {
+  if (app.rentals) setInterval(()=>require('./supabase')(process.env).api('rpc/dharti_reminders','POST',{}).catch(()=>console.warn('Reminder check failed')),3600000).unref()
+  if (app.rentals && app.locals.deliveryEnabled) {
     setInterval(app.rentals.deliver, 4000).unref()
-    if (process.env.OPENWA_ENABLED === 'true') setInterval(app.rentals.poll, 7000).unref()
+    setInterval(app.rentals.poll, 7000).unref()
   }
   if (app.jobs) {
     app.jobs.tick()

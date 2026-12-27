@@ -44,6 +44,10 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
   if(!request&&yes(text))return
   const items=await catalog()
   const previous=request?.details||{village:f.village}
+  if(!request&&service.savedField){
+   const plot=await service.savedField(f.id)
+   if(plot)Object.assign(previous,{village:plot.village,area:plot.original_area||plot.area_acres,unit:plot.original_unit||'Acre',district:plot.district||'demo'})
+  }
   let id=request?.id,result,d=previous
   const transcript=((request?.transcript||'')+'\n'+text).trim().slice(-6000)
   if(request?.state==='review'&&yes(text)){
@@ -68,6 +72,7 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
    if(changes.equipment)delete combined.machine
    const checked=validate(combined,items)
    d=checked.details
+   if(combined.district)d.district=combined.district
    d.replyLanguage=f.preferred_language
    if(!d.time&&combined.uncertainHour)d.uncertainHour=combined.uncertainHour
    const data={details:d,state:'draft',detected_language:f.preferred_language,transcript,quote:null,alternatives:null}
@@ -76,6 +81,7 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
    if(checked.missing.length)return reply('missing',d,checked)
    result=await act('quote',f.id,id)
   }
+  if(result.creditDenied)return reply('credit')
   if(result.booked)return
   if(result.alternatives)return reply('options',d,result)
   await update(id,{quote:{...result,notice:key}})
@@ -157,7 +163,10 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
      const [b]=await api('bookings?select='+selection+'&id=eq.'+n.booking_id)
      const status=n.id.split(':')[1]
      f.preferred_language=bookingLanguage(one(b.booking_requests))||f.preferred_language
-     n.body=message(f,status,one(b.booking_requests)?.details,{code:b.booking_code,total:b.estimate,reason:status==='rejected'?b.decision_reason:null,demo:b.machines.name.startsWith('Demo ')})
+     const details={...one(b.booking_requests)?.details}
+     const actual=one(b.jobs)?.work
+     if(status==='completed'&&actual?.hours)Object.assign(details,{hours:actual.hours,unit:'Acre',area:actual.actualAcres})
+     n.body=message(f,status,details,{code:b.booking_code,total:b.estimate,reason:status==='rejected'?b.decision_reason:null,demo:b.machines.name.startsWith('Demo ')})
      await patch({body:n.body,reply_language:f.preferred_language})
     }
     if(!f.whatsapp_consent){await patch({status:'opted_out'});continue}
