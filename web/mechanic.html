@@ -21,7 +21,7 @@
 .op-row select{flex:1;padding:9px 12px}
 .op-row button{padding:9px 16px;width:auto}
 </style>
-</head>
+<script src="equipment-name.js"></script></head>
 <body>
 <div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
 <header id="header"></header>
@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const card = document.createElement('article')
         card.className = 'machine-card'
         card.innerHTML = `<span class="status-pill maintenance">${b.status}</span><h3></h3><p class="machine-meta"></p>`
-        card.querySelector('h3').textContent = (b.machines?.name || 'Machine') + (b.jobs?.job_code ? ' · ' + b.jobs.job_code : '')
+        card.querySelector('h3').textContent = (equipmentName(b.machines?.name) || 'Machine') + (b.jobs?.job_code ? ' · ' + b.jobs.job_code : '')
         card.querySelector('.machine-meta').textContent = `${b.description} · Meter: ${b.meter_reading} hrs`
         const btn = document.createElement('button')
         btn.className = 'primary'
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const card = document.createElement('article')
         card.className = 'machine-card'
         card.innerHTML = `<span class="status-pill ${m.status}">${m.status.replace('_', ' ')}</span><h3></h3><p class="machine-meta"></p>`
-        card.querySelector('h3').textContent = m.name
+        card.querySelector('h3').textContent = equipmentName(m.name)
         card.querySelector('.machine-meta').textContent = [m.machine_code, m.category, m.last_meter_reading + ' ' + m.meter_unit].join(' · ')
 
         const row = document.createElement('div')
@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               body: JSON.stringify({ status: sel.value })
             })
             if (!res.ok) throw Error()
-            statusEl.textContent = m.name + ' marked as ' + sel.value + '.'
+            statusEl.textContent = equipmentName(m.name) + ' marked as ' + sel.value + '.'
             await loadFleet()
           } catch {
             statusEl.textContent = 'Could not update machine status.'

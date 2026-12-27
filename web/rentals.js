@@ -10,6 +10,8 @@ async function rentalAPI(path='',body){
 }
 async function reloadRentals(){
  rentals=await rentalAPI()
+ for(const item of rentals.items)item.label=equipmentName(item.label)
+ for(const order of rentals.orders)if(order.machines)order.machines.name=equipmentName(order.machines.name)
  const catIndex=item=>{
   const text=[item.category,item.name].join(' ').toLowerCase()
   if(text.includes('harvester'))return 1

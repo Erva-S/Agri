@@ -28,7 +28,7 @@ td,th{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font
 th{background:var(--sage);font-weight:600}
 tr:last-child td{border-bottom:0}
 </style>
-</head>
+<script src="equipment-name.js"></script></head>
 <body>
 <div class="softly-bg" aria-hidden="true"><span class="blob blob-sage"></span><span class="blob blob-pastel"></span></div>
 <header id="header"></header>
@@ -135,7 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         badge.className = 'status-pill'
         badge.textContent = b.booking_code + ' · ' + b.status
         const h3 = document.createElement('h3')
-        h3.textContent = b.machines?.name || 'Equipment Request'
+        h3.textContent = equipmentName(b.machines?.name) || 'Equipment Request'
         const farmerP = document.createElement('p')
         farmerP.className = 'machine-meta'
         farmerP.textContent = [b.farmers?.full_name, b.farmers?.phone, b.farmers?.village].filter(Boolean).join(' · ')
@@ -220,7 +220,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         badge.className = 'status-pill ' + j.status
         badge.textContent = j.job_code + ' · ' + j.status.replace('_', ' ')
         const h3 = document.createElement('h3')
-        h3.textContent = j.bookings?.machines?.name || 'Field Job'
+        h3.textContent = equipmentName(j.bookings?.machines?.name) || 'Field Job'
         const meta = document.createElement('p')
         meta.className = 'machine-meta'
         meta.textContent = [j.farmers?.full_name, j.farmers?.phone, j.farmers?.village].filter(Boolean).join(' · ')
@@ -263,7 +263,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       for (const b of bookings) {
         const tr = tbody.insertRow()
         tr.insertCell().textContent = b.booking_code
-        tr.insertCell().textContent = b.machines?.name || '—'
+        tr.insertCell().textContent = equipmentName(b.machines?.name) || '—'
         tr.insertCell().textContent = [b.farmers?.full_name, b.farmers?.village].filter(Boolean).join(' · ') || '—'
         tr.insertCell().textContent = new Date(b.requested_slot_start).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
         tr.insertCell().textContent = '₹' + (b.estimate || 0)

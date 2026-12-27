@@ -32,7 +32,7 @@ function workbook(rows){
  return new Blob([...body,new Uint8Array(directory),new Uint8Array([80,75,5,6,0,0,0,0,...short(n),...short(n),...long(directory.length),...long(offset),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
 }
 $('#xlsx').onclick=()=>{
- const rows=[...document.querySelectorAll('.card,h2,tr')].map(r=>[...(r.cells||[r])].map(c=>c.textContent))
+ const rows=[...document.querySelectorAll('.card,h2,tr:not(.example tr)')].map(r=>[...(r.cells||[r])].map(c=>c.textContent))
  const a=document.createElement('a')
  a.href=URL.createObjectURL(workbook(rows))
  a.download='Dharti-'+tab+'.xlsx'
