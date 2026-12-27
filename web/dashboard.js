@@ -18,6 +18,13 @@ const toAcres=(area,unit)=>{
   const factors={Acres:1,Acre:1,Bigha:0.625,Vigha:0.59,Hectare:2.47105}
   return Number((Number(area||0)*(factors[unit]||1)).toFixed(2))
 }
+function machinePhoto(m){
+  const name=m.rental?.name||m.name
+  const file=/water pump/i.test(name)?'water-pump':/cultivator/i.test(name)?'cultivator':/sprayer/i.test(name)?'sprayer':null
+  if(!file)return photo(Math.max(0,m.i))
+  const fit=file==='sprayer'?'cover':'contain'
+  return `style="background:white url('equipment/${file}.png') center / ${fit} no-repeat"`
+}
 const photo=i=>`style="--x:${i%3*50}%;--y:${i<3?50.4:100}%"`
 const btn=(action,label,cls='')=>`<button class="${cls}" data-do="${action}">${label}</button>`
 const option=(id,text,selected)=>`<option value="${id}" ${id===selected?'selected':''}>${esc(text)}</option>`
@@ -117,12 +124,12 @@ function results(){
   $('#results').innerHTML=`<div class="line"><h2>${filtered?tr('Equipment|उपकरण|સાધનો|उपकरणे')+' ('+rows.length+')':tr('Popular near you|पास के लोकप्रिय उपकरण|નજીકનાં લોકપ્રિય સાધનો|जवळची लोकप्रिय उपकरणे')}</h2>
   ${filtered?btn('reset',tr('Clear filters|फ़िल्टर हटाएँ|ફિલ્ટર દૂર કરો|फिल्टर काढा'),'link'):'<small>Demo catalog</small>'}</div>
   <div class="grid">${(filtered?rows:rows.slice(0,3)).map(m=>`<article class="machine">
-    <button class="photo" ${photo(m.i)} data-do="book:${m.i}" aria-label="${esc(m.name)}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}${m.isDemo?' · Demo':''}</span></button>
+    <button class="photo" ${machinePhoto(m)} data-do="book:${machines.indexOf(m)}" aria-label="${esc(m.name)}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}${m.isDemo?' · Demo':''}</span></button>
     <button aria-label="Save ${esc(m.name)}" aria-pressed="${data.likes.includes(m.i)}" data-do="like:${m.i}" class="circle heart">${icon('heart')}</button>
     <div class="body"><div class="line"><strong>${esc(m.name)}</strong>${m.rating?`<b><em>★</em> ${m.rating}</b>`:''}</div>
     <p>${m.hp?`${icon('bolt')}${m.hp} HP · `:''}${m.km!=null?`${icon('pin')}${m.km} km `:''}<small class="operator">${icon('user')} ${tr('Operator included|ऑपरेटर सहित|ઓપરેટર સાથે|ऑपरेटरसह')}</small></p>
     <div class="line"><div><strong>${fmt(m.rate)}</strong> /${esc(m.unitLabel||'hr')}<br><small>${demo?fmt(m.rate*7)+'/day · '+fmt(m.rate*2)+'/acre':'Check dates for availability'}</small></div>
-    ${btn('book:'+m.i,tr('Details|विवरण|વિગતો|तपशील')+icon('arrow'),'primary')}</div></div></article>`).join('')||'<p>No matches. Try another search.</p>'}</div>`
+    ${btn('book:'+machines.indexOf(m),tr('Details|विवरण|વિગતો|तपशील')+icon('arrow'),'primary')}</div></div></article>`).join('')||'<p>No matches. Try another search.</p>'}</div>`
 }
 
 function plots(){
@@ -155,7 +162,7 @@ function edit(i,next){
 const methods=pay=>['Cash','UPI','Khata'].map(p=>option(p,p,pay)).join('')
 function checkout(i){
   const m=machines[i], f=farm()
-  popup(m.name,`<div class="photo" ${photo(i)}></div>
+  popup(m.name,`<div class="photo" ${machinePhoto(m)}></div>
   <p>${m.hp} HP · Operator included · ${fmt(m.rate)}/hr</p>
   ${!m.available?'<p>Booked. Please choose another machine.</p>':`
   <form id="checkout">
@@ -286,6 +293,20 @@ async function start(){
   if(!demo)try{await reloadRentals()}catch{toast('Inventory unavailable. Please refresh.')}
   key='dharti:demo-rentals:'+farmer.id
   data=JSON.parse(storage.getItem(key))||initialData()
+  if(!demo){
+    const signedIn=sessionStorage.getItem('dharti:select-profile-farm')
+    if(signedIn||data.profileVillage!==farmer.village){
+      // Only the unedited registration row follows the profile. Keep custom plots intact.
+      const first=data.farms[0]
+      if(first&&Object.keys(first).length===1&&'name' in first)data.farms.shift()
+      const match=data.farms.findIndex(plot=>plot.name===farmer.village)
+      if(match<0)data.farms.unshift({name:farmer.village})
+      data.selected=Math.max(0,match)
+      data.profileVillage=farmer.village
+      save()
+      sessionStorage.removeItem('dharti:select-profile-farm')
+    }
+  }
   render()
 }
 window.addEventListener('pageshow',e=>{if(e.persisted&&!demo)location.reload()})

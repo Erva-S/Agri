@@ -1,5 +1,12 @@
-const {timeParts,languages}=require('./booking-speech')
+const {languages}=require('./booking-speech')
 const words={
+ start:'Please send the machine, date, time, field size and payment method in one voice note.|एक वॉइस नोट में मशीन, तारीख, समय, खेत का रकबा और भुगतान का तरीका बताइए।|એક વૉઇસ નોટમાં મશીન, તારીખ, સમય, ખેતરનું માપ અને ચુકવણીની રીત જણાવો.|एका व्हॉइस नोटमध्ये यंत्र, तारीख, वेळ, क्षेत्र आणि पेमेंटची पद्धत सांगा.',
+ askTime:'What time do you need it? Please say morning or evening too.|कितने बजे चाहिए? सुबह या शाम भी बताइए।|કેટલા વાગ્યે જોઈએ છે? સવાર કે સાંજ પણ જણાવો.|किती वाजता हवे? सकाळ की संध्याकाळ तेही सांगा.',
+ askDate:'Which date should I check?|किस तारीख के लिए देखूँ?|કઈ તારીખ માટે તપાસું?|कोणत्या तारखेसाठी पाहू?',
+ askSize:'How big is your field? For example, two acres.|आपका खेत कितना बड़ा है? जैसे, दो एकड़।|તમારું ખેતર કેટલું મોટું છે? જેમ કે બે એકર.|तुमचे शेत किती मोठे आहे? उदाहरणार्थ दोन एकर.',
+ askPayment:'How would you like to pay? Cash, UPI or Khata?|भुगतान कैसे करेंगे? नकद, यूपीआई या खाता?|ચુકવણી કેવી રીતે કરશો? રોકડ, યુપીઆઈ કે ખાતું?|पैसे कसे द्याल? रोख, यूपीआय की खाते?',
+ askUnit:'Is that in acres, bigha, vigha or hectares?|यह एकड़, बीघा, वीघा या हेक्टेयर में है?|આ એકર, બીઘા, વીઘા કે હેક્ટરમાં છે?|हे एकर, बिघा, विघा की हेक्टरमध्ये आहे?',
+ noSlots:'No open slots this week. Try another date or machine.|इस हफ्ते समय खाली नहीं है। दूसरी तारीख या मशीन बताइए।|આ અઠવાડિયે સમય ખાલી નથી. બીજી તારીખ અથવા મશીન જણાવો.|या आठवड्यात वेळ उपलब्ध नाही. दुसरी तारीख किंवा यंत्र सांगा.',
  'Water pump':'Water pump|पानी का पंप|પાણીનો પંપ|पाण्याचा पंप',
  'Straw reaper':'Straw reaper|स्ट्रॉ रीपर|સ્ટ્રો રીપર|स्ट्रॉ रीपर',
  Khata:'Khata|खाता|ખાતું|खाते',
@@ -15,7 +22,7 @@ const words={
  missing:'Please tell me|कृपया बताएं|કૃપા કરી જણાવો|कृपया सांगा',
  unclear:'Please send a clearer, short voice note.|कृपया छोटा और साफ वॉइस नोट फिर भेजें।|કૃપા કરી ટૂંકો સ્પષ્ટ અવાજ સંદેશ ફરી મોકલો.|कृपया छोटा स्पष्ट आवाज संदेश पुन्हा पाठवा.',
  options:'Unavailable. Choose a number or give another time.|उपलब्ध नहीं है। विकल्प का नंबर या दूसरा समय बताएं।|ઉપલબ્ધ નથી. વિકલ્પનો નંબર અથવા બીજો સમય જણાવો.|उपलब्ध नाही. पर्याय क्रमांक किंवा दुसरी वेळ सांगा.',
- review:'Available. Reply yes to request, or send corrections.|उपलब्ध है। अनुरोध के लिए हाँ कहें या सुधार बताएं।|ઉપલબ્ધ છે. વિનંતી માટે હા કહો અથવા સુધારો જણાવો.|उपलब्ध आहे. विनंतीसाठी हो म्हणा किंवा बदल सांगा.',
+ review:'Available. Say yes to send this request for approval, or tell me what to change.|मशीन उपलब्ध है। बुकिंग का अनुरोध भेजने के लिए हाँ बोलें। कुछ बदलना हो तो बताइए।|ઉપલબ્ધ છે. વિનંતી માટે હા કહો અથવા સુધારો જણાવો.|उपलब्ध आहे. विनंतीसाठी हो म्हणा किंवा बदल सांगा.',
  pending:'Request received. Awaiting admin approval.|अनुरोध मिला। एडमिन की मंजूरी बाकी है।|વિનંતી મળી. મંજૂરી બાકી છે.|विनंती मिळाली. मंजुरी बाकी आहे.',
  approved:'Booking approved. Operator assigned.|बुकिंग मंजूर। ऑपरेटर नियुक्त।|બુકિંગ મંજૂર. ઓપરેટર ફાળવેલ છે.|बुकिंग मंजूर. ऑपरेटर नेमला आहे.',
  rejected:'Booking rejected|बुकिंग अस्वीकार|બુકિંગ નકારવામાં આવ્યું|बुकिंग नाकारले',
@@ -38,12 +45,33 @@ function message(f,status,d={},opts={}){
   const keys=[...new Set(opts.missing.map(k=>k==='area'?'size':k))]
   if(keys.includes('size')&&keys.includes('unit'))keys.splice(keys.indexOf('unit'),1)
   if(keys.length===1&&keys[0]==='equipment')return ['Which machine do you need?','आपको कौन सी मशीन चाहिए?','તમારે કયું સાધન જોઈએ છે?','तुम्हाला कोणते यंत्र हवे आहे?'][i]
+  if(keys.length===1)return t('ask'+keys[0][0].toUpperCase()+keys[0].slice(1))
   return t('missing')+': '+keys.map(t).join(', ')+'.'
  }
- if(status==='options')return t(status)+' '+opts.alternatives.map((iso,i)=>(i+1)+') '+timeParts(iso).join(' ')).join(', ')
+ if(status==='options'&&!opts.alternatives.length)return t('noSlots')
+ if(status==='options'){
+  const machine=t(d.equipment)||t('equipment')
+  const intro=[
+   machine+' is fully booked for the requested time. The next available slots are',
+   machine+' आपके बताए समय पर बुक है। ये समय खाली हैं',
+   machine+' તમે જણાવેલા સમયે બુક છે. આ સમય ઉપલબ્ધ છે',
+   machine+' तुम्ही सांगितलेल्या वेळी बुक आहे. या वेळा उपलब्ध आहेत'
+  ][i]
+  const choice=['Reply with a number or suggest another time.','विकल्प का नंबर बोलें या कोई दूसरा समय बताइए।','વિકલ્પનો નંબર કહો અથવા બીજો સમય જણાવો.','पर्यायाचा क्रमांक सांगा किंवा दुसरी वेळ सुचवा.'][i]
+  const lines=opts.alternatives.map((iso,n)=>{
+   const at=new Date(iso)
+   const day=at.toLocaleDateString(languages[i],{weekday:'short',day:'numeric',month:'long',timeZone:'Asia/Kolkata'})
+   const time=at.toLocaleTimeString(languages[i],{hour:'2-digit',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'})
+   return (n+1)+') '+day+', '+time
+  })
+  return [intro,...lines,choice].join('\n')
+ }
  if(status==='credit')return ['Credit limit exceeded. Choose cash or UPI.','खाता सीमा पूरी है। नकद या यूपीआई चुनें।','ખાતાની મર્યાદા પૂરી છે. રોકડ અથવા યુપીઆઈ પસંદ કરો.','खाते मर्यादा संपली. रोख किंवा यूपीआय निवडा.'][i]
  if(!d.date)return t(status)
- const bill=[opts.demo?t('demo'):'',t(d.equipment),d.area+' '+t(d.unit),d.date,d.time+(i===0?' IST':''),t(d.payment),status==='review'?(d.days?t('day'):t('slot')):'',(status==='completed'?['Final bill','अंतिम बिल','અંતિમ બિલ','अंतिम बिल'][i]:t('estimate'))+' ₹'+opts.total].filter(Boolean)
+ const when=new Date(d.date+'T'+d.time+':00+05:30')
+ const date=when.toLocaleDateString(languages[i],{day:'numeric',month:'long',timeZone:'Asia/Kolkata'})
+ const hour=when.toLocaleTimeString(languages[i],{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'})
+ const bill=[opts.demo?t('demo'):'',t(d.equipment),d.area+' '+t(d.unit),date,hour,t(d.payment),status==='review'?(d.days?t('day'):t('slot')):'',(status==='completed'?['Final bill','अंतिम बिल','અંતિમ બિલ','अंतिम बिल'][i]:t('estimate'))+' ₹'+opts.total].filter(Boolean)
  const summary=bill.join(', ')+'. '
  const outcome=t(status)+(opts.reason?' — '+opts.reason:'')
  return (status==='review'?summary+outcome:outcome+' '+(opts.code||'')+'. '+summary)

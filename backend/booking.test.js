@@ -20,7 +20,7 @@ test('Gujarati original unit wins, fabricated crop ignored, alternatives localiz
  assert.equal(result.unit,'Vigha')
  assert.equal(result.crop,undefined)
  assert.equal(result.time,'08:00')
- assert.match(message({...f,preferred_language:'gu-IN'},'options',{}, {alternatives:['2026-12-29T02:30:00Z']}),/ઉપલબ્ધ.*08:00/)
+ assert.match(message({...f,preferred_language:'gu-IN'},'options',{}, {alternatives:['2026-12-29T02:30:00Z']}),/ઉપલબ્ધ[\s\S]*08:00/)
 })
 test('English estimate needs explicit duration and supported payment',()=>{
  const d=normalize('3 acres of land, tractor for wheat cultivation tomorrow at 8 AM',{equipment:'tractor',area:3,unit:'acres',crop:'wheat',cropEvidence:'wheat',time:'08:00'},now)
