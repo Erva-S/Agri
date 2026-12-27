@@ -271,15 +271,30 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         title: Text('Job Details • #${_job.jobCode}'),
         actions: [
           IconButton(
+            tooltip: s.retry,
             onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(LucideIcons.map),
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(LucideIcons.refreshCw, size: 20),
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter,
+            AppTheme.space16,
+            AppTheme.gutter,
+            AppTheme.space32,
+          ),
           children: [
             // Header card
             Card(
@@ -692,20 +707,51 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             const SizedBox(height: 14),
             // Farmer Card
             Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFECFDF5),
-                  child: Icon(Icons.person, color: AppTheme.primaryGreen),
-                ),
-                title: Text(
-                  _job.farmerName,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                subtitle: Text(_job.farmerPhone),
-                trailing: FilledButton.icon(
-                  onPressed: _callFarmer,
-                  icon: const Icon(Icons.call, size: 18),
-                  label: Text(s.callFarmer),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 22,
+                      backgroundColor: AppTheme.primaryGreenSoft,
+                      child: Icon(Icons.person, color: AppTheme.primaryGreen),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _job.farmerName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _job.farmerPhone,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _callFarmer,
+                      icon: const Icon(Icons.call, size: 17),
+                      label: Text(
+                        s.callFarmer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

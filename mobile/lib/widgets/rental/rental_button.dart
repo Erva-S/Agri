@@ -21,20 +21,28 @@ class RentalButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (variant == RentalButtonVariant.outline) {
-      return OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: icon != null ? Icon(icon, size: 17) : const SizedBox.shrink(),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          backgroundColor: AppTheme.surface,
-          foregroundColor: AppTheme.textPrimary,
-          side: const BorderSide(color: AppTheme.border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+      final style = OutlinedButton.styleFrom(
+        minimumSize: const Size(0, AppTheme.buttonHeightCompact),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        backgroundColor: AppTheme.surface,
+        foregroundColor: AppTheme.textPrimary,
+        side: const BorderSide(color: AppTheme.border, width: 1.2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         ),
+      );
+      if (icon != null) {
+        return OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 17),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          style: style,
+        );
+      }
+      return OutlinedButton(
+        onPressed: onPressed,
+        style: style,
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       );
     }
 
@@ -47,7 +55,7 @@ class RentalButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: bg,
         foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(48),
+        minimumSize: const Size.fromHeight(AppTheme.buttonHeight),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radius),

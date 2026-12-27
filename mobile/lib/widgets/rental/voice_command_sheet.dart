@@ -64,9 +64,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ? 'कोई आवाज़ नहीं सुनाई दी। पुनः प्रयास करें या उपकरण देखें।'
             : "We didn't hear anything. Tap Try Again or browse equipment.",
       SpeechErrorKind.networkError =>
-        h
-            ? 'नेटवर्क समस्या के कारण आवाज़ नहीं समझ पाए। पुनः प्रयास करें।'
-            : 'Could not recognize speech due to a network error. Please try again.',
+        h ? 'नेटवर्क समस्या के कारण आवाज़ नहीं समझ पाए। पुनः प्रयास करें।' : 'Could not recognize speech due to a network error. Please try again.',
       SpeechErrorKind.unknown =>
         h
             ? 'आवाज़ नहीं समझ पाए। कृपया फिर से बोलें।'
@@ -173,8 +171,13 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   Widget build(BuildContext context) {
     final h = widget.isHindi;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,38 +187,63 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD1D5DB),
+                  color: AppTheme.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Center(
-              child: Container(
-                width: 68,
-                height: 68,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: _listening ? 86 : 74,
+                height: _listening ? 86 : 74,
                 decoration: BoxDecoration(
                   color: _listening
-                      ? AppTheme.primaryGreen
+                      ? AppTheme.primaryGreenSoft
                       : (_isError
-                            ? const Color(0xFFFEF2F2)
-                            : const Color(0xFFDCFCE7)),
+                            ? AppTheme.dangerRedSoft
+                            : AppTheme.primaryGreenSoft),
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: _listening
+                        ? AppTheme.primaryGreen.withValues(alpha: 0.35)
+                        : (_isError
+                              ? AppTheme.dangerRed.withValues(alpha: 0.3)
+                              : AppTheme.border),
+                    width: _listening ? 2.5 : 1.5,
+                  ),
                 ),
-                child: Icon(
-                  _listening ? LucideIcons.mic : LucideIcons.micOff,
-                  size: 32,
-                  color: _listening
-                      ? Colors.white
-                      : (_isError ? AppTheme.dangerRed : AppTheme.primaryGreen),
+                child: Center(
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: _listening
+                          ? AppTheme.primaryGreen
+                          : (_isError
+                                ? AppTheme.dangerRed
+                                : AppTheme.primaryGreen),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      _listening
+                          ? LucideIcons.mic
+                          : (_isError ? LucideIcons.micOff : LucideIcons.mic),
+                      size: 28,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               _listening
                   ? (h ? 'सुन रहे हैं… बोलें' : 'Listening… speak now')
-                  : (h ? 'वॉइस नेविगेशन' : 'Voice Navigation'),
+                  : (_isError
+                        ? (h ? 'आवाज़ समझ नहीं आई' : 'Could not complete')
+                        : (h ? 'वॉइस नेविगेशन' : 'Voice Navigation')),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 19,
@@ -229,7 +257,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppTheme.background,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   border: Border.all(color: AppTheme.border),
                 ),
                 child: Text(
@@ -242,19 +270,35 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
             ],
             if (_statusMessage != null) ...[
-              Text(
-                _statusMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: _isError ? AppTheme.dangerRed : AppTheme.primaryGreen,
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _isError
+                      ? AppTheme.dangerRedSoft
+                      : AppTheme.primaryGreenSoft,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  border: Border.all(
+                    color: _isError
+                        ? AppTheme.dangerRed.withValues(alpha: 0.35)
+                        : AppTheme.primaryGreen.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  _statusMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: _isError
+                        ? AppTheme.dangerRed
+                        : AppTheme.primaryGreen,
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
             ],
             if (_listening && _recognized.isEmpty) ...[
               Text(
@@ -263,11 +307,11 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                     : 'Try: “I want to rent a tractor”, “Show me a harvester”, “मेरी बुकिंग दिखाओ”',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: AppTheme.textSecondary,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
             ],
             if (_listening)
               OutlinedButton.icon(
@@ -281,7 +325,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                 icon: const Icon(LucideIcons.mic),
                 label: Text(h ? 'फिर से बोलें' : 'Try Again'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: () {
                   Navigator.of(context).pop();

@@ -53,224 +53,213 @@ class BookingStatusScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 16),
                 children: [
-                  // Map with En Route card & Operator card overlay
+                  // Map banner (no overlapping fixed-height cards at large text sizes)
                   SizedBox(
-                    height: 332,
-                    child: Stack(
+                    height: 168,
+                    child: CustomPaint(
+                      painter: _RouteMapPainter(),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: 88,
+                            bottom: 36,
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryGreen,
+                                borderRadius: BorderRadius.circular(10),
+                                boxShadow: AppTheme.softShadow,
+                              ),
+                              child: const Icon(
+                                LucideIcons.tractor,
+                                size: 20,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 80,
+                            top: 42,
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: const BoxDecoration(
+                                color: AppTheme.primaryGreen,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                LucideIcons.mapPin,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.gutter,
+                      AppTheme.space12,
+                      AppTheme.gutter,
+                      0,
+                    ),
+                    child: Column(
                       children: [
-                        Positioned.fill(
-                          bottom: 70,
-                          child: CustomPaint(
-                            painter: _RouteMapPainter(),
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  left: 96,
-                                  top: 132,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryGreen,
-                                      borderRadius: BorderRadius.circular(10),
-                                      boxShadow: AppTheme.softShadow,
-                                    ),
-                                    child: const Icon(
-                                      LucideIcons.tractor,
-                                      size: 20,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 88,
-                                  top: 84,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: const BoxDecoration(
-                                      color: AppTheme.primaryGreen,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      LucideIcons.mapPin,
-                                      size: 18,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                        InfoCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
                           ),
-                        ),
-                        // Floating "En Route to Your Farm" card
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          top: 12,
-                          child: InfoCard(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFDCFCE7),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(
-                                    LucideIcons.truck,
-                                    size: 19,
-                                    color: AppTheme.primaryGreen,
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryGreenSoft,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusSm,
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        h
-                                            ? 'आपके खेत के रास्ते में'
-                                            : 'En Route to Your Farm',
-                                        style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        h
-                                            ? '${booking.etaMinutes} मिनट में पहुँच रहा है • ${booking.etaDistanceKm} किमी दूर'
-                                            : 'Arriving in ${booking.etaMinutes} mins • ${booking.etaDistanceKm} km away',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                child: const Icon(
+                                  LucideIcons.truck,
+                                  size: 20,
+                                  color: AppTheme.primaryGreen,
                                 ),
-                                const Icon(
-                                  LucideIcons.chevronRight,
-                                  size: 18,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // Operator Card at bottom of map
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: 0,
-                          child: InfoCard(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              children: [
-                                Row(
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    CircleAvatar(
-                                      radius: 20,
-                                      backgroundColor: const Color(0xFFDCFCE7),
-                                      child: Text(
-                                        eq.operatorName.substring(0, 1),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.primaryGreen,
-                                        ),
+                                    Text(
+                                      h
+                                          ? 'आपके खेत के रास्ते में'
+                                          : 'En Route to Your Farm',
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            eq.operatorName,
-                                            style: const TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      h
+                                          ? '${booking.etaMinutes} मिनट में पहुँच रहा है • ${booking.etaDistanceKm} किमी दूर'
+                                          : 'Arriving in ${booking.etaMinutes} mins • ${booking.etaDistanceKm} km away',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.space12),
+                        InfoCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: AppTheme.primaryGreenSoft,
+                                    child: Text(
+                                      eq.operatorName.substring(0, 1),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.primaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          eq.operatorName,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                          Row(
-                                            children: [
-                                              Text(
-                                                '${eq.operatorRating}',
+                                        ),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              '${eq.operatorRating}',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              size: 14,
+                                              color: AppTheme.accentAmber,
+                                            ),
+                                            Flexible(
+                                              child: Text(
+                                                ' · ${eq.operatorExperience}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
                                                   fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.textSecondary,
                                                 ),
-                                              ),
-                                              const Icon(
-                                                Icons.star_rounded,
-                                                size: 14,
-                                                color: AppTheme.accentAmber,
-                                              ),
-                                              Flexible(
-                                                child: Text(
-                                                  ' · ${eq.operatorExperience}',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color:
-                                                        AppTheme.textSecondary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: RentalButton(
-                                        label: h ? 'कॉल करें' : 'Call Operator',
-                                        icon: LucideIcons.phone,
-                                        variant: RentalButtonVariant.outline,
-                                        onPressed: () => _callOperator(context),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: RentalButton(
-                                        label: h ? 'संदेश' : 'Message',
-                                        icon: LucideIcons.messageSquare,
-                                        variant: RentalButtonVariant.outline,
-                                        onPressed: () {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Messaging ${eq.operatorName}...',
                                               ),
                                             ),
-                                          );
-                                        },
-                                      ),
+                                          ],
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: RentalButton(
+                                      label: h ? 'कॉल करें' : 'Call Operator',
+                                      icon: LucideIcons.phone,
+                                      variant: RentalButtonVariant.outline,
+                                      onPressed: () => _callOperator(context),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: RentalButton(
+                                      label: h ? 'संदेश' : 'Message',
+                                      icon: LucideIcons.messageSquare,
+                                      variant: RentalButtonVariant.outline,
+                                      onPressed: () {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Messaging ${eq.operatorName}...',
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppTheme.space16),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: StatusTimeline(

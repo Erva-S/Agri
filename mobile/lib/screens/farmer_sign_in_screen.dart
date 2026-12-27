@@ -131,9 +131,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
     final token = _tokenCtrl.text.trim();
     if (token.isEmpty) {
       setState(
-        () => _error = h
-            ? 'वेरिफ़ाइड सेशन टोकन दर्ज करें।'
-            : 'Enter a verified session token issued through web or staff setup.',
+        () => _error = h ? 'वेरिफ़ाइड सेशन टोकन दर्ज करें।' : 'Enter a verified session token issued through web or staff setup.',
       );
       return;
     }
@@ -257,18 +255,19 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 68,
-            height: 68,
-            margin: const EdgeInsets.symmetric(horizontal: 120),
-            decoration: BoxDecoration(
-              color: const Color(0xFFDCFCE7),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(
-              LucideIcons.fingerprintPattern,
-              size: 36,
-              color: AppTheme.primaryGreen,
+          Center(
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryGreenSoft,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Icon(
+                LucideIcons.fingerprintPattern,
+                size: 38,
+                color: AppTheme.primaryGreen,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -332,9 +331,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
                   )
                 : const Icon(LucideIcons.fingerprintPattern),
             label: Text(
-              h
-                  ? 'फिंगरप्रिंट से साइन इन करें'
-                  : 'Sign in with Fingerprint',
+              h ? 'फिंगरप्रिंट से साइन इन करें' : 'Sign in with Fingerprint',
             ),
           ),
           const SizedBox(height: 10),
@@ -364,9 +361,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            h
-                ? 'सत्यापित डिवाइस एनरोलमेंट'
-                : 'Verified Device Enrollment',
+            h ? 'सत्यापित डिवाइस एनरोलमेंट' : 'Verified Device Enrollment',
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
@@ -403,9 +398,7 @@ class _FarmerSignInScreenState extends State<FarmerSignInScreen> {
             controller: _tokenCtrl,
             obscureText: true,
             decoration: InputDecoration(
-              labelText: h
-                  ? 'वेरिफ़ाइड सेशन टोकन'
-                  : 'Verified session token',
+              labelText: h ? 'वेरिफ़ाइड सेशन टोकन' : 'Verified session token',
               prefixIcon: const Icon(LucideIcons.keyRound),
             ),
           ),

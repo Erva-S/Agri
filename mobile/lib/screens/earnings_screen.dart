@@ -25,19 +25,28 @@ class _EarningsScreenState extends State<EarningsScreen> {
       children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: const BoxDecoration(
-            color: AppTheme.surface,
-            border: Border(bottom: BorderSide(color: AppTheme.border)),
+            color: AppTheme.primaryGreen,
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
           ),
           child: const Text(
             'Earnings & Performance',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              AppTheme.space16,
+              AppTheme.gutter,
+              AppTheme.space24,
+            ),
             children: [
               // Period Switcher
               Container(
@@ -182,30 +191,49 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              // Bank Payout Card
+              // Bank Payout Card (responsive for narrow screens & large text)
               InfoCard(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '₹${inrFmt.format(OperatorMockData.transferredToBankInr)}',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.primaryGreen,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '₹${inrFmt.format(OperatorMockData.transferredToBankInr)}',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                              ),
+                              const Text(
+                                'Transferred to Bank',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.accentAmberSoft,
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusPill,
                             ),
                           ),
-                          const Text(
-                            'Transferred to Bank',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          Text(
+                          child: Text(
                             'Pending: ₹${inrFmt.format(OperatorMockData.pendingPayoutInr)}',
                             style: const TextStyle(
                               fontSize: 12,
@@ -213,23 +241,19 @@ class _EarningsScreenState extends State<EarningsScreen> {
                               color: AppTheme.accentAmber,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      width: 144,
-                      child: RentalButton(
-                        label: 'Transfer to Bank',
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Payout request queued for ₹3,900.',
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    const SizedBox(height: 12),
+                    RentalButton(
+                      label: 'Transfer to Bank',
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Payout request queued for ₹3,900.'),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

@@ -139,10 +139,15 @@ class FarmerApiService {
           isUnauthorized: true,
         );
       }
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      Map<String, dynamic> body = const {};
+      if (res.body.trim().isNotEmpty) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) body = decoded;
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw FarmerApiException(
-          (body['error'] as String?) ?? 'Could not validate session.',
+          (body['error'] as String?) ??
+              'Server returned HTTP ${res.statusCode} while validating session.',
         );
       }
       final farmer = (body['farmer'] as Map<String, dynamic>?) ?? {};

@@ -1,7 +1,7 @@
 function supabase(env,request=fetch){
   const base=env.SUPABASE_URL?.trim().replace(/\/+$/,'')
   const key=env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  if(base!=='https://kahlarlltjkxfakxnacw.supabase.co') throw Error('Check SUPABASE_URL for the Dharti project')
+  if(base!=='https://igcyvhkodhkvsmggraxi.supabase.co') throw Error('Check SUPABASE_URL for the Dharti project')
   if(!key) throw Error('Missing SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY in backend environment')
   async function api(path,method='GET',data,headers={}){
     const r=await request(base+'/rest/v1/'+path,{method,body:JSON.stringify(data),

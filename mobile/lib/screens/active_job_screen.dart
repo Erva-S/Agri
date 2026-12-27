@@ -231,6 +231,7 @@ class _ActiveJobScreenState extends State<ActiveJobScreen> {
                       fontSize: 40,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                   const Text(
