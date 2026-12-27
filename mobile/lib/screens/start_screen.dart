@@ -121,8 +121,8 @@ class StartScreen extends StatelessWidget {
                     icon: LucideIcons.sprout,
                     title: h ? 'किसान' : 'Farmer',
                     subtitle: h
-                        ? 'कृषि उपकरण किराए पर लें • फिंगरप्रिंट लॉगिन'
-                        : 'Rent equipment • Sign in with fingerprint',
+                        ? 'कृषि उपकरण किराए पर लें • मैनुअल या AI कॉल लॉगिन'
+                        : 'Rent equipment • Manual or AI call sign-in',
                     onTap: onSelectFarmer,
                   ),
                   const SizedBox(height: 14),

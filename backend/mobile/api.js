@@ -213,16 +213,30 @@ module.exports = function mobileApi(app, env, db, valid, origin) {
       },tokenTtlMs).unref()
       return key
     },
-    async save(id, entry, name, village, locale) {
+    async save(id, entry, name, village, locale, booking) {
       const saved = await db.save(id, entry.phone, name, village, locale, entry.last4, entry.whatsappConsent)
       const login=loginTokens.get(callToToken.get(id))
-      if (!login || Date.now()>login.expiresAt || login.status==='verified') return
+      if (!login || Date.now()>login.expiresAt || login.status!=='pending') throw Error('Inactive sign-in')
       if (!saved?.farmer?.id) throw Error('Farmer save failed')
-      const {sessionToken}=await db.createSession(saved.farmer.id,true)
+      const {sessionToken,sessionId}=await db.createSession(saved.farmer.id,true)
       if (!sessionToken) throw Error('Session save failed')
+      let result
+      if (booking) {
+        try {
+          result = await db.createBooking({farmerId:saved.farmer.id, sessionId, verified:true}, {
+            ...booking,
+            fieldInput:{name:village, village, areaAcres:booking.areaAcres, crop:'Unspecified'},
+            notes:'Requested during farmer sign-in call'
+          })
+        } catch {
+          // A failed rental must not lock the caller out of their account.
+          console.warn('Voice booking could not be confirmed')
+        }
+      }
       login.status='verified'
       login.sessionToken=sessionToken
       login.farmer={name,village,language:locale,phone:entry.phone,sessionToken}
+      return result
     }
   }
 }

@@ -46,10 +46,10 @@ function createApp(env = process.env, connect = twilio, understand, db, services
   const jobs = cloud && require('./workflow')(db.connection, store, wa, async id =>
     (await connect(sid, token, { timeout: 5000 }).calls(id).fetch()).status, auth.saved)
   app.jobs = jobs
-  const respond = createConversation(env.SARVAM_API_KEY, understand, (id, name, village, locale, consent) => {
+  const respond = createConversation(env.SARVAM_API_KEY, understand, (id, name, village, locale, consent, booking) => {
     const entry = registrations.get(id)
     if (!entry) throw Error('Registration session expired')
-    if (entry.mobile) return mobile.save(id, entry, name, village, locale)
+    if (entry.mobile) return mobile.save(id, entry, name, village, locale, booking)
     if (cloud) jobs.confirm(id, entry.phone, name, village, locale, consent)
     else db.save(id, entry.phone, name, village, locale, entry.last4)
   })
@@ -140,7 +140,8 @@ function createApp(env = process.env, connect = twilio, understand, db, services
         return res.type('text/xml').send(error.toString())
       }
     }
-    const xml = await respond(origin, initial, req.body, req.query.turn, session, profile)
+    const bookingCatalog = registrations.get(id)?.bookEquipment ? () => mobileDb.listServices() : null
+    const xml = await respond(origin, initial, req.body, req.query.turn, session, profile, bookingCatalog)
     if (xml.includes('<Hangup') && xml.includes('<Say')) {
       trialSessions.delete(req.body.CallSid)
       registrations.delete(req.body.CallSid)
@@ -205,7 +206,8 @@ function createApp(env = process.env, connect = twilio, understand, db, services
       if (mode === 'paid') options.method = 'POST'
       const call = await connect(sid, token, { timeout: 15000 }).calls.create(options)
       if (!call.sid) return fail(502, 'Twilio did not confirm the call. Wait before retrying.')
-      registrations.set(call.sid, { phone: to, last4: aadhaarLast4 || null, whatsappConsent, mobile: mobileCall })
+      registrations.set(call.sid, { phone: to, last4: aadhaarLast4 || null, whatsappConsent, mobile: mobileCall,
+        bookEquipment: mobileCall && req.body.bookEquipment === true })
       const loginToken = mobileCall ? mobile.start(call.sid) : undefined
       setTimeout(() => registrations.delete(call.sid), 12 * 60 * 1000).unref()
       if (session && call.sid) {
