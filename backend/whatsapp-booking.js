@@ -1,5 +1,6 @@
 const {createHash}=require('node:crypto')
-const {speech,validate,yes,no,timeParts,languages}=require('./booking-speech')
+const {voiceDetails,extractChoice}=require('./voice-choice')
+const {speech,yes,no,timeParts,languages}=require('./booking-speech')
 function spoken(text,detected,previous){
  const fallback=languages.includes(detected)?detected:undefined
  const short=text.trim().split(/\s+/).length<=3
@@ -43,39 +44,49 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
   }
   if(!request&&yes(text))return
   const items=await catalog()
-  const previous=request?.details||{village:f.village}
-  if(!request&&service.savedField){
-   const plot=await service.savedField(f.id)
-   if(plot)Object.assign(previous,{village:plot.village,area:plot.original_area||plot.area_acres,unit:plot.original_unit||'Acre',district:plot.district||'demo'})
-  }
+  const previous=request?.details||{}
   let id=request?.id,result,d=previous
-  const transcript=((request?.transcript||'')+'\n'+text).trim().slice(-6000)
   if(request?.state==='review'&&yes(text)){
    // Accept only an explicit affirmative addressed to a delivered estimate.
    const [quote]=await api('booking_notifications?select=written&farmer_id=eq.'+f.id+'&id=eq.'+request.quote.notice)
    if(!quote?.written)return reply('unclear')
    result=await act('submit',f.id,id)
   }else{
-   const missing=validate(previous,items).missing
-   const changes=request?.state==='options'&&/^[123]$/.test(text.trim())?{option:text.trim()}:await ai.extract(text,missing)
+   const missing=voiceDetails(previous,items).missing
+   let changes
+   if(request?.state==='options'&&/^[123]$/.test(text.trim()))changes={option:text.trim()}
+   else {
+    let parsed
+    try { parsed=await ai.extract(text,missing) }
+    catch(error){
+     // A recognized machine or payment can resolve a short reply even when extraction fails.
+     parsed=extractChoice(text,{},items)
+     if(!parsed.equipment&&!parsed.payment)throw error
+    }
+    changes=extractChoice(text,parsed,items)
+   }
    if(previous.uncertainHour&&/^(morning|evening|pm|am|सुबह|शाम|સવારે|સાંજે|सकाळ|संध्याकाळ)[।.! ]*$/i.test(text.trim())){
      const pm=/evening|pm|शाम|સાંજે|संध्याकाळ/i.test(text)
      changes.time=String(Number(previous.uncertainHour)%12+(pm?12:0)).padStart(2,'0')+':00'
    }
-   if(!Object.keys(changes).length)return reply('unclear')
+   if(!Object.keys(changes).length)return missing.length?reply('missing',{},{missing}):reply('unclear')
    if(changes.option&&request?.state==='options'){
     const slot=request.alternatives[Number(changes.option)-1]
     if(!slot)return reply('options',{},request)
     ;[changes.date,changes.time]=timeParts(slot)
    }
    const combined={...previous,...changes}
-   if(changes.equipment)delete combined.machine
-   const checked=validate(combined,items)
+   if(Object.hasOwn(changes,'equipment'))delete combined.machine
+   const checked=voiceDetails(combined,items)
    d=checked.details
-   if(combined.district)d.district=combined.district
+   d.village=f.village
+   if(service.savedField){
+    const plot=await service.savedField(f.id)
+    if(plot?.village===f.village&&plot.district)d.district=plot.district
+   }
    d.replyLanguage=f.preferred_language
    if(!d.time&&combined.uncertainHour)d.uncertainHour=combined.uncertainHour
-   const data={details:d,state:'draft',detected_language:f.preferred_language,transcript,quote:null,alternatives:null}
+   const data={details:d,state:'draft',detected_language:f.preferred_language,quote:null,alternatives:null}
    if(!id)id=(await insert({...data,farmer_id:f.id,channel:'whatsapp'})).id
    else await update(id,data)
    if(checked.missing.length)return reply('missing',d,checked)
@@ -105,7 +116,6 @@ module.exports=function bookings(service,store,wa,env,db,ai=speech(env)){
    const result=await ai.transcribe(bytes)
    text=result.transcript;lang=spoken(text,result.language_code,lang)
    recipient.preferred_language=lang||f.preferred_language
-   await notify(recipient,key+'-processing',message(recipient,'processing'))
    await turn(f,text,lang,key,draft)
    mark(fingerprint)
   }else if(['text','chat'].includes(m.type)&&text.trim()&&text.length<=500)await turn(f,text,lang,key,draft)

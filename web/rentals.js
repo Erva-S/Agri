@@ -41,7 +41,7 @@ async function reloadRentals(){
 function rentalBanner(){
  const label=tr('Book on WhatsApp|व्हाट्सऐप से बुक करें|વોટ્સએપ પર બુક કરો|व्हॉट्सॲपवर बुक करा')
  const url=rentals.whatsapp?'https://wa.me/'+rentals.whatsapp:''
- return `<aside class="voiceInvite">${icon('mic')}<div><strong>${label}</strong><div>${tr('Send a voice note with the machine, crop, land size and time. Confirm the estimate in chat.|मशीन, फसल, जमीन और समय का वॉइस नोट भेजें। चैट में किराया जांचें।|સાધન, પાક, જમીન અને સમયનો અવાજ સંદેશ મોકલો. ચેટમાં ખાતરી કરો.|यंत्र, पीक, जमीन आणि वेळेचा आवाज संदेश पाठवा. चॅटमध्ये पुष्टी करा.')}</div></div>
+ return `<aside class="voiceInvite">${icon('mic')}<div><strong>${label}</strong><div>${tr('Say the machine, date, time, field size with unit and payment method. Confirm the estimate in chat.|मशीन, तारीख, समय, खेत का रकबा इकाई सहित और भुगतान का तरीका बताएं। चैट में किराया जांचें।|મશીન, તારીખ, સમય, એકમ સાથે જમીનનું માપ અને ચુકવણીની રીત જણાવો. ચેટમાં ભાડું તપાસો.|यंत्र, तारीख, वेळ, एककासह शेताचे क्षेत्र आणि पैसे देण्याची पद्धत सांगा. चॅटमध्ये भाडे तपासा.')}</div></div>
  ${url?`<a class="primary" href="${url}" target="_blank" rel="noopener">WhatsApp ${icon('arrow')}</a>`:'<small>WhatsApp consent or sender setup required</small>'}
  ${btn('manualRental',tr('Book manually|खुद बुक करें|જાતે બુક કરો|स्वतः बुक करा'),'link')}</aside>`
 }

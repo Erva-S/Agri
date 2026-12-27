@@ -8,12 +8,22 @@ test('Agri billing, equipment, credit, work and settlement',{skip:!process.env.T
  const one=async(s,p)=>(await db.query(s,p)).rows[0]
  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);
  create table farmers(phone text unique,preferred_language text,whatsapp_consent boolean,id uuid primary key default gen_random_uuid());`)
- for(const file of ['operator-core','rental-booking','demo-rentals','operations','group-bookings'])await db.exec(fs.readFileSync(__dirname+'/sql/'+file+'.sql','utf8'))
+ for(const file of ['operator-core','rental-booking','demo-rentals','operations','group-bookings','voice-no-crop'])await db.exec(fs.readFileSync(__dirname+'/sql/'+file+'.sql','utf8'))
  await one("select dharti_add_machine($1)",[JSON.stringify({code:'test',name:'Test',model:'A',category:'other',basis:'per_day',travel:5,amount:300})])
  const op=(await one('insert into auth.users values(gen_random_uuid()) returning id')).id
  await one("insert into profiles(id,role,full_name,demo) values($1,'operator','Demo',true)",[op])
  const farmer=(await one('insert into farmers default values returning id')).id
  const record=async(k,data)=> (await one("select dharti_record($1,'admin',$2,gen_random_uuid()) r",[k,JSON.stringify(data)])).r
+ const mid=(await one("select id from machines where category='seed_drill'")).id
+ const voice={machine:mid,date:'2099-06-01',time:'08:00',hours:1,area:3,unit:'Acre',payment:'Cash',village:'Rau'}
+ const draft=async(channel,details)=> (await one("insert into booking_requests(farmer_id,channel,details) values($1,$2,$3) returning id",[farmer,channel,JSON.stringify(details)])).id
+ const getQuote=id=>one("select rental_action('quote',$1,$2) result",[farmer,id])
+ await assert.rejects(draft('web',voice).then(getQuote))
+ const id=await draft('whatsapp',voice)
+ assert.equal((await getQuote(id)).result.total,2700)
+ const booked=(await one("select rental_action('submit',$1,$2) result",[farmer,id])).result.booked
+ assert.equal((await one("select crop from fields join bookings on bookings.field_id=fields.id where bookings.id=$1",[booked])).crop,'')
+ await assert.rejects(draft('whatsapp',{...voice,area:null}).then(getQuote))
  let i=0
  async function book(code,payment='Cash'){
   const machine=(await one("select id from machines where machine_code=$1",['DEMO-'+code])).id

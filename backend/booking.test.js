@@ -50,6 +50,8 @@ test('voice draft, clarification, quote delivery, explicit confirmation and dupl
  await w.receive(f,{type:'voice'},'first')
  await w.receive(f,{type:'voice'},'repeat')
  assert.equal(transcriptions,1)
+ assert.equal(notes.length,1)
+ assert.doesNotMatch(notes[0].body,/फसल|समझ रहे|Demo,|कितने घंटे/)
  assert.match(notes.at(-1).body,/तारीख/)
  assert.equal(actions.length,0)
  await w.turn(f,'remaining details','hi-IN','second',draft)
@@ -158,10 +160,33 @@ for(const [locale,text,word] of [['hi-IN','मुझे ट्रैक्टर
   await w.receive(farmer,{type:'voice',body:'Cash'},'b')
   await w.receive(farmer,{type:'text',body:'Yes'},'c')
   await w.deliver()
-  assert.equal(notes.length,5)
-  assert.ok(notes.slice(0,4).every(n=>n.reply_language===locale))
+  assert.equal(notes.length,3)
+  assert.ok(notes.slice(0,2).every(n=>n.reply_language===locale))
   assert.match(notes.at(-1).body,new RegExp(word))
-  assert.deepEqual(voices,Array(5).fill(locale))
+  assert.deepEqual(voices,Array(3).fill(locale))
   assert.notEqual(farmer.preferred_language,locale)
  })
 }
+
+const {voiceDetails,extractChoice}=require('./voice-choice')
+const names=['Water pump','Sprayer','Cultivator','Seed drill','Tractor','Harvester','Rotavator','Straw reaper']
+const inventory=names.map((name,i)=>({name,id:String(i),billingUnit:i<2?'per_day':'hourly'}))
+test('all WhatsApp equipment names in English, Hindi and Gujarati',()=>{
+ for(const list of [names,['पानी का पंप','स्प्रेयर','कल्टीवेटर','सीड ड्रिल','ट्रैक्टर','हार्वेस्टर','रोटावेटर','स्ट्रॉ रीपर'],['પાણીનો પંપ','સ્પ્રેયર','કલ્ટીવેટર','સીડ ડ્રિલ','ટ્રેક્ટર','હાર્વેસ્ટર','રોટાવેટર','સ્ટ્રો રીપર']]){
+  list.forEach((name,i)=>assert.equal(extractChoice('मुझे '+name+' चाहिए।',{},inventory).equipment,names[i],name))
+ }
+ assert.equal(extractChoice('Tractor + Rotavator',{},inventory).equipment,'Tractor')
+ assert.equal(extractChoice('कल्टीवेटर नकद',{},inventory).payment,'Cash')
+ assert.equal(normalize('कल्टीवेटर',{},now).date,undefined)
+})
+test('WhatsApp requires size and unit but ignores crop, duration, name and notes',()=>{
+ const input={equipment:'Tractor',payment:'Cash',time:'08:00',date:'2099-01-01',crop:'Wheat',hours:7,notes:'unrelated'}
+ assert.deepEqual(voiceDetails(input,inventory).missing,['area','unit'])
+ const {details,missing}=voiceDetails({...input,area:2,unit:'Acre'},inventory)
+ assert.deepEqual(missing,[])
+ assert.equal(details.crop,undefined)
+ assert.equal(details.hours,1)
+ const reply=message({...f,full_name:'It was a really'},'review',details,{total:1000})
+ assert.doesNotMatch(reply,/It was|undefined|Wheat|unrelated|समझ रहे/)
+ assert.match(reply,/ट्रैक्टर/)
+})
