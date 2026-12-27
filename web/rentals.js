@@ -10,12 +10,33 @@ async function rentalAPI(path='',body){
 }
 async function reloadRentals(){
  rentals=await rentalAPI()
- for(const m of machines){
-  const item=rentals.items.find(x=>x.name.toLowerCase()===categories[m.i].split('|')[0].slice(0,-1).toLowerCase())
-  m.rental=item
-  m.available=item?.status==='available'
-  m.rate=item?Number(item.price):0
+ const catIndex=item=>{
+  const text=(item.category||item.name||'').toLowerCase()
+  if(text.includes('harvester'))return 1
+  if(text.includes('rotavator'))return 2
+  if(text.includes('cultivator'))return 3
+  if(text.includes('seed'))return 4
+  if(text.includes('sprayer'))return 5
+  return 0
  }
+ const catTasks=[ [0,1], [2], [1], [1], [0], [] ]
+ machines=rentals.items.map(item=>{
+  const i=catIndex(item)
+  return {
+   name:item.label||item.name,
+   hp:0,
+   km:null,
+   rating:null,
+   tasks:catTasks[i]||[],
+   i,
+   rental:item,
+   available:item.status==='available',
+   rate:Number(item.price)||0,
+   billingUnit:item.billingUnit||'hourly',
+   unitLabel:item.unitLabel||'hr',
+   isDemo:Boolean(item.isDemo)
+  }
+ })
 }
 function rentalBanner(){
  const label=tr('Book on WhatsApp|व्हाट्सऐप से बुक करें|વોટ્સએપ પર બુક કરો|व्हॉट्सॲपवर बुक करा')
@@ -30,8 +51,8 @@ function rentalHistory(){
  const d=b.booking_requests?.[0]?.details||b.booking_requests?.details||{}
  return `<article class="panel"><div class="line"><strong>${esc(b.machines?.name)} · ${esc(b.booking_code)}</strong><b>${b.status==='pending'?'Awaiting admin approval':esc(b.status)}</b></div>
  <p>${esc(farmer.name)} · ${esc(b.source_channel)} · ${rentalTime(b.requested_slot_start)}</p>
- <p>${esc([d.area,d.unit,d.crop,d.village,d.notes].filter(Boolean).join(' · '))}</p>
- <strong>${esc(d.hours)} hr × ${fmt(b.rate)} /hr · Estimate ${fmt(b.estimate)}</strong> · ${esc(b.payment_method)}
+ <p>${esc([d.area,d.unit,d.acres?`(${d.acres} acres)`:'',d.crop,d.village,d.notes].filter(Boolean).join(' · '))}</p>
+ <strong>${d.billingUnit==='per_acre'?`${esc(d.acres||d.area)} acre × ${fmt(b.rate)} /acre`:d.billingUnit==='per_day'?`${esc(d.days||1)} day × ${fmt(b.rate)} /day`:`${esc(d.hours)} hr × ${fmt(b.rate)} /hr`} · Estimate ${fmt(b.estimate)}</strong> · ${esc(b.payment_method)}
  <p>${esc(b.decision_reason)}</p>
  ${btn('bill:'+b.id,'View estimate','link')}
  ${['completed','cancelled','rejected'].includes(b.status)?btn('repeatRental:'+b.id,'Re-book','link'):''}
@@ -48,21 +69,23 @@ function showBill(id){
  const d=b.booking_requests?.[0]?.details||b.booking_requests?.details||{}
  popup('Estimate · '+b.booking_code,`<strong>${esc(b.machines?.name)}</strong><p>${esc(farmer.name)} · ${esc(d.village)}</p>
  <p>${rentalTime(b.requested_slot_start)} · ${esc(d.area)} ${esc(d.unit)} · ${esc(d.crop)}</p>
- <p>${esc(d.hours)} hr × ${fmt(b.rate)} · ${esc(b.payment_method)}</p>
- <h2>${fmt(b.estimate)}</h2><p>${esc(b.status)} · Estimate only. No payment collected.</p>${btn('print','Print / PDF','primary')}`)
+ <p>${d.billingUnit==='per_acre'?`${esc(d.acres||d.area)} acre × ${fmt(b.rate)} /acre`:d.billingUnit==='per_day'?`${esc(d.days||1)} day × ${fmt(b.rate)} /day`:`${esc(d.hours)} hr × ${fmt(b.rate)}`} · ${esc(b.payment_method)}</p>
+ <h2>${fmt(b.estimate)}</h2><p>GST: ₹0 (Exempt — Farm Machinery Hire)</p><p>${esc(b.status)}${b.status==='completed'?' · Final Bill':' · Estimate only. No payment collected.'}</p>${btn('print','Print / PDF','primary')}`)
 }
 function manualRental(i,repeatId){
  const f=farm()
  if(!rentals.items.length)return toast('Inventory unavailable. Reload to retry.')
  const initial=machines[i]?.rental
  popup('Request equipment',`<form id="rentalForm">
- <label>Machine · Hourly rate<select name="machine">${rentals.items.map(x=>option(x.id,x.label+' · '+fmt(x.price)+'/hr',initial?.id)).join('')}</select></label>
+ <label>Machine · Rate<select name="machine">${rentals.items.map(x=>option(x.id,x.label+' · '+fmt(x.price)+'/'+(x.unitLabel||'hr'),initial?.id)).join('')}</select></label>
  <label>Village / farm address<input name="village" required maxlength="120" value="${esc(f.name)}"></label>
  <div class="row"><label>Area<input name="area" type="number" min=".01" max="999999" step=".01" value="${esc(f.area)}" required></label>
  <label>Unit<select name="unit">${['Acre','Bigha','Vigha','Hectare'].map(u=>option(u,u,f.unit)).join('')}</select></label></div>
+ <small id="acrePreview" style="display:block;margin:-4px 0 8px;color:var(--muted)"></small>
  <label>Crop<input name="crop" maxlength="90" required></label>
  <div class="row"><label>Date<input name="date" type="date" required></label><label>Time (IST)<input name="time" type="time" required></label></div>
- <div class="row"><label>Hours<input name="hours" required type="number" min=".5" step=".5" max="24"></label>
+ <div class="row"><label id="durationLabel">Hours<input name="hours" required type="number" min=".5" step=".5" max="24"></label>
+ <label id="daysWrap" hidden>Days<input name="days" type="number" min="1" step="1" max="30" value="1"></label>
  <label>Payment<select name="payment">${['Cash','UPI'].map(x=>option(x,x,data.pay)).join('')}</select></label></div>
  <label>Additional needs<input name="notes" maxlength="120"></label>
  <small>Demo inventory · Requests are saved to Supabase. No money will be charged.</small>
@@ -74,6 +97,18 @@ function manualRental(i,repeatId){
    if(details[k])form.elements[k].value=details[k]
  }
  let revision=0
+ const syncUnitUI=()=>{
+  const selected=rentals.items.find(x=>x.id===form.elements.machine.value)
+  const isDay=selected?.billingUnit==='per_day'
+  $('#daysWrap').hidden=!isDay
+  if(isDay&&!form.elements.hours.value)form.elements.hours.value='8'
+  const a=Number(form.elements.area.value)||0,u=form.elements.unit.value
+  $('#acrePreview').textContent=a>0?`Standardized size: ${toAcres(a,u)} acres (1 Bigha = 0.625 acre)`:''
+ }
+ syncUnitUI()
+ form.elements.machine.onchange=syncUnitUI
+ form.elements.area.oninput=syncUnitUI
+ form.elements.unit.onchange=syncUnitUI
  form.oninput=()=>{revision++;output.replaceChildren()}
  async function check(path,details){
   const version=++revision

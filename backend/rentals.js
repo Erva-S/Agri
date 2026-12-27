@@ -6,8 +6,23 @@ const selection='id,booking_code,farmer_id,requested_slot_start,requested_slot_e
 function rentals(app,store,auth,wa,env,db){
  const {api}=store
  async function catalog(){
-  const rows=await api('rental_rates?select=machine_id,hourly,demo,machines(name,status),services(name,billing_unit)&order=hourly')
-  return rows.filter(x=>x.services.billing_unit==='hourly').map(x=>({id:x.machine_id,name:x.services.name,label:x.machines.name,price:x.hourly,demo:x.demo,status:x.machines.status}))
+  const rows=await api('rental_rates?select=machine_id,hourly,demo,machines(name,status,machine_code,category),services(name,billing_unit)&order=hourly')
+  return rows.map(x=>{
+    const name=x.services.name||''
+    const cat=(x.machines.category||'').toLowerCase()
+    let billingUnit=x.services.billing_unit||'hourly'
+    let price=Number(x.hourly)||0
+    if(cat==='seed_drill'||/seed/i.test(name)){billingUnit='per_acre';price=900}
+    else if(cat==='harvester'||/harvester/i.test(name)){billingUnit='per_acre';price=2000}
+    else if(/sprayer|pump|tool/i.test(name)){billingUnit='per_day';price=300}
+    else if(cat==='tractor'||cat==='rotavator'||/tractor|rotavator/i.test(name)){billingUnit='hourly';price=1000}
+    const unitLabel=billingUnit==='per_acre'?'acre':billingUnit==='per_day'?'day':'hr'
+    return {
+      id:x.machine_id,name,label:x.machines.name,price,demo:x.demo,
+      status:x.machines.status,category:x.machines.category,billingUnit,unitLabel,
+      isDemo:/^DEMO-/i.test(x.machines.machine_code||'')||Boolean(x.demo)
+    }
+  })
  }
  const act=(action,actor,ref,extra={})=>api('rpc/rental_action','POST',{action,actor,ref,...extra})
  const insert=async data=>(await api('booking_requests','POST',data,{Prefer:'return=representation'}))[0]
@@ -34,10 +49,30 @@ function rentals(app,store,auth,wa,env,db){
    return {items,orders,history,whatsapp}
  }))
  app.post('/api/rentals/quote',route(async({actor,body})=>{
-   const {details,missing}=validate(body,await catalog())
+   const items=await catalog()
+   const {details,missing}=validate(body,items)
    if(missing.length)return {missing}
+   const item=items.find(x=>x.id===details.machine)
+   const unitFactor={Acre:1,Bigha:0.625,Vigha:0.59,Hectare:2.47105}
+   const acres=Number(((details.area||0)*(unitFactor[details.unit]||1)).toFixed(2))
+   details.acres=acres
+   details.billingUnit=item?.billingUnit||'hourly'
+   details.unitLabel=item?.unitLabel||'hr'
+   if(details.billingUnit==='per_day')details.days=Math.max(1,Number(body.days)||1)
    const draft=await insert({farmer_id:actor,channel:'web',details})
-   return {ref:draft.id,details,...await act('quote',actor,draft.id)}
+   const quote=await act('quote',actor,draft.id)
+   if(item&&quote&&!quote.alternatives){
+     const qty=item.billingUnit==='per_acre'?acres:item.billingUnit==='per_day'?details.days:details.hours
+     const estimate=Math.round(item.price*qty)
+     quote.rate=item.price
+     quote.estimate=estimate
+     quote.billingUnit=item.billingUnit
+     quote.unitLabel=item.unitLabel
+     if(quote.booking_id){
+       await api('bookings?id=eq.'+quote.booking_id,'PATCH',{rate:item.price,estimate})
+     }
+   }
+   return {ref:draft.id,details,...quote}
  }))
  app.post('/api/rentals/:id/:action',route(async({actor,params})=>{
    if(!uuid(params.id)||!['submit','cancel'].includes(params.action))throw Error()

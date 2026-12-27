@@ -4,15 +4,20 @@ const modal=$('dialog'), main=$('#dash')
 const tabs=['Home|होम|હોમ|मुख्य','Explore|खोजें|શોધો|शोधा','My Bookings|मेरी बुकिंग|મારી બુકિંગ|माझी बुकिंग','Profile|प्रोफ़ाइल|પ્રોફાઇલ|प्रोफाइल']
 const categories=['Tractors|ट्रैक्टर|ટ્રેક્ટર|ट्रॅक्टर','Harvesters|हार्वेस्टर|હાર્વેસ્ટર|हार्वेस्टर','Rotavators|रोटावेटर|રોટાવેટર|रोटावेटर','Cultivators|कल्टीवेटर|કલ્ટીવેટર|कल्टिव्हेटर','Seed Drills|बीज ड्रिल|સીડ ડ્રિલ|पेरणी यंत्र','Sprayers|स्प्रेयर|સ્પ્રેયર|फवारणी यंत्र']
 const tasks=['Sowing|बुवाई|વાવણી|पेरणी','Ploughing|जुताई|ખેડાણ|नांगरणी','Harvesting|कटाई|લણણી|कापणी']
-const machines=[
+const demoMachines=[
  ['Mahindra Arjun 555 DI',50,850,1.5,4.9,[0,1]],
  ['John Deere W70',100,2100,3.6,4.8,[2]],
  ['Shaktiman Regular Plus',45,650,2.2,4.9,[1]],
  ['Fieldking Cultivator',40,550,4.1,4.7,[1]],
  ['Khedut Seed Drill',35,700,5.2,4.8,[0]],
  ['Aspee Boom Sprayer',30,450,6.3,4.6,[]]
-].map(([name,hp,rate,km,rating,tasks],i)=>({name,hp,rate,km,rating,tasks,i,available:i!==5}))
+].map(([name,hp,rate,km,rating,tasks],i)=>({name,hp,rate,km,rating,tasks,i,available:i!==5,isDemo:true}))
+let machines=demo?demoMachines:[]
 const fmt=n=>'₹'+n.toLocaleString('en-IN')
+const toAcres=(area,unit)=>{
+  const factors={Acres:1,Acre:1,Bigha:0.625,Vigha:0.59,Hectare:2.47105}
+  return Number((Number(area||0)*(factors[unit]||1)).toFixed(2))
+}
 const photo=i=>`style="--x:${i%3*50}%;--y:${i<3?50.4:100}%"`
 const btn=(action,label,cls='')=>`<button class="${cls}" data-do="${action}">${label}</button>`
 const option=(id,text,selected)=>`<option value="${id}" ${id===selected?'selected':''}>${esc(text)}</option>`
@@ -111,18 +116,18 @@ function results(){
   $('#results').innerHTML=`<div class="line"><h2>${filtered?tr('Equipment|उपकरण|સાધનો|उपकरणे')+' ('+rows.length+')':tr('Popular near you|पास के लोकप्रिय उपकरण|નજીકનાં લોકપ્રિય સાધનો|जवळची लोकप्रिय उपकरणे')}</h2>
   ${filtered?btn('reset',tr('Clear filters|फ़िल्टर हटाएँ|ફિલ્ટર દૂર કરો|फिल्टर काढा'),'link'):'<small>Demo catalog</small>'}</div>
   <div class="grid">${(filtered?rows:rows.slice(0,3)).map(m=>`<article class="machine">
-    <button class="photo" ${photo(m.i)} data-do="book:${m.i}" aria-label="${m.name}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}</span></button>
-    <button aria-label="Save ${m.name}" aria-pressed="${data.likes.includes(m.i)}" data-do="like:${m.i}" class="circle heart">${icon('heart')}</button>
-    <div class="body"><div class="line"><strong>${m.name}</strong><b><em>★</em> ${m.rating}</b></div>
-    <p>${icon('bolt')}${m.hp} HP · ${icon('pin')}${m.km} km <small class="operator">${icon('user')} ${tr('Operator included|ऑपरेटर सहित|ઓપરેટર સાથે|ऑपरेटरसह')}</small></p>
-    <div class="line"><div><strong>${fmt(m.rate)}</strong> /hr<br><small>${demo?fmt(m.rate*7)+'/day · '+fmt(m.rate*2)+'/acre':'Check dates for availability'}</small></div>
+    <button class="photo" ${photo(m.i)} data-do="book:${m.i}" aria-label="${esc(m.name)}"><span class="badge">${m.available?tr('Available|उपलब्ध|ઉપલબ્ધ|उपलब्ध'):'Booked'}${m.isDemo?' · Demo':''}</span></button>
+    <button aria-label="Save ${esc(m.name)}" aria-pressed="${data.likes.includes(m.i)}" data-do="like:${m.i}" class="circle heart">${icon('heart')}</button>
+    <div class="body"><div class="line"><strong>${esc(m.name)}</strong>${m.rating?`<b><em>★</em> ${m.rating}</b>`:''}</div>
+    <p>${m.hp?`${icon('bolt')}${m.hp} HP · `:''}${m.km!=null?`${icon('pin')}${m.km} km `:''}<small class="operator">${icon('user')} ${tr('Operator included|ऑपरेटर सहित|ઓપરેટર સાથે|ऑपरेटरसह')}</small></p>
+    <div class="line"><div><strong>${fmt(m.rate)}</strong> /${esc(m.unitLabel||'hr')}<br><small>${demo?fmt(m.rate*7)+'/day · '+fmt(m.rate*2)+'/acre':'Check dates for availability'}</small></div>
     ${btn('book:'+m.i,tr('Details|विवरण|વિગતો|तपशील')+icon('arrow'),'primary')}</div></div></article>`).join('')||'<p>No matches. Try another search.</p>'}</div>`
 }
 
 function plots(){
   return `<div class="line"><h2>${tr(farmLabel)}</h2>${btn('add',icon('plus')+tr('Add farm|खेत जोड़ें|ખેતર ઉમેરો|शेत जोडा'),'link')}</div>
   <div class="grid">${data.farms.map((f,i)=>`<article class="panel"><strong>${icon('plot')} ${esc(f.name)}</strong>
-  <p>${f.area?esc(f.area+' '+f.unit):'Add land area'} · ${f.lat!=null?`<a href="https://maps.google.com/?q=${encodeURIComponent(f.lat+','+f.lng)}" target="_blank" rel="noopener">GPS pin ↗</a>`:'No GPS pin'}</p>
+  <p>${f.area?esc(f.area+' '+f.unit+' (≈ '+toAcres(f.area,f.unit)+' acres)'):'Add land area'} · ${f.lat!=null?`<a href="https://maps.google.com/?q=${encodeURIComponent(f.lat+','+f.lng)}" target="_blank" rel="noopener">GPS pin ↗</a>`:'No GPS pin'}</p>
   ${btn('use:'+i,i===data.selected?'✓ Selected':'Select','link')} ${btn('edit:'+i,'Edit','link')}</article>`).join('')}</div>`
 }
 function edit(i,next){
@@ -142,7 +147,7 @@ function edit(i,next){
     e.preventDefault()
     const {plotName,area,unit,lat,lng}=Object.fromEntries(new FormData(form))
     if(!plotName.trim()||!!lat!==!!lng){note.textContent='Enter a name and either both coordinates or neither.';return}
-    data.farms[i]={name:plotName.trim(),area:+area,unit,...(lat?{lat:+lat,lng:+lng}:{})}
+    data.farms[i]={name:plotName.trim(),area:+area,unit,acres:toAcres(+area,unit),...(lat?{lat:+lat,lng:+lng}:{})}
     data.selected=i;save();modal.close();render();if(next!=null)checkout(next)
   }
 }

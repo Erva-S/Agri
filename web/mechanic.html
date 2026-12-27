@@ -38,6 +38,12 @@
   </section>
 
   <section class="panel" style="margin-top:20px">
+    <h2 style="margin:0">Breakdown Alerts from Operators</h2>
+    <p style="margin:4px 0 0;color:var(--muted)">Active field breakdowns reported by operators.</p>
+    <div id="breakdowns" class="op-grid"></div>
+  </section>
+
+  <section class="panel" style="margin-top:20px">
     <h2 style="margin:0">Machine Inspection &amp; Maintenance (Supabase)</h2>
     <p style="margin:4px 0 0;color:var(--muted)">Mark machines as under maintenance or ready/available after servicing.</p>
     <div id="machines" class="op-grid"></div>
@@ -66,7 +72,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const r = await fetch('/api/mechanic/overview', { cache: 'no-store' })
       if (!r.ok) throw Error()
-      const { machines } = await r.json()
+      const { machines, breakdowns = [] } = await r.json()
+      const bdGrid = document.getElementById('breakdowns')
+      bdGrid.replaceChildren()
+      const openBd = breakdowns.filter(b => b.status !== 'resolved')
+      if (!openBd.length) {
+        const p = document.createElement('p')
+        p.className = 'machine-meta'
+        p.textContent = 'No open breakdown alerts.'
+        bdGrid.append(p)
+      }
+      for (const b of openBd) {
+        const card = document.createElement('article')
+        card.className = 'machine-card'
+        card.innerHTML = `<span class="status-pill maintenance">${b.status}</span><h3></h3><p class="machine-meta"></p>`
+        card.querySelector('h3').textContent = (b.machines?.name || 'Machine') + (b.jobs?.job_code ? ' · ' + b.jobs.job_code : '')
+        card.querySelector('.machine-meta').textContent = `${b.description} · Meter: ${b.meter_reading} hrs`
+        const btn = document.createElement('button')
+        btn.className = 'primary'
+        btn.textContent = 'Mark Repaired & Available'
+        btn.onclick = async () => {
+          btn.disabled = true
+          const res = await fetch('/api/mechanic/breakdowns/' + b.id + '/resolve', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'Repaired and inspected' })
+          })
+          if (res.ok) { statusEl.textContent = 'Breakdown resolved and machine marked available.'; await loadFleet() }
+          else { statusEl.textContent = 'Could not resolve breakdown.'; btn.disabled = false }
+        }
+        card.append(btn)
+        bdGrid.append(card)
+      }
       const grid = document.getElementById('machines')
       grid.replaceChildren()
       for (const m of machines) {

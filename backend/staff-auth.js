@@ -1,4 +1,4 @@
-const { createHash, randomBytes, timingSafeEqual } = require('node:crypto')
+const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto')
 const express = require('express')
 const { rateLimit } = require('express-rate-limit')
 
@@ -101,38 +101,49 @@ module.exports = function staffAuth(app, env = process.env, store = null) {
     }
   }
 
-  const fleetCapacity = [
-    { key: 'tractor', label: 'Tractors (Tractor + Rotavator)', total: 8, match: /tractor|rotavator|cultivator/i },
-    { key: 'seed_drill', label: 'Seed Drills', total: 5, match: /seed/i },
-    { key: 'harvester', label: 'Combine Harvesters', total: 2, match: /harvester/i },
-    { key: 'straw_reaper', label: 'Straw Reapers', total: 2, match: /reaper|straw/i }
-  ]
-
   app.get('/api/operator/overview', requireRole('operator', 'admin'), async (req, res) => {
     if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
     try {
       const bookingCols = 'id,booking_code,status,requested_slot_start,requested_slot_end,rate,estimate,payment_method,reserved_operator,decision_reason,source_channel,machines(name,category),farmers(full_name,phone,village),booking_requests(details,transcript,detected_language)'
-      const [machines, bookings, operators] = await Promise.all([
+      const jobCols = 'id,job_code,booking_id,farmer_id,operator_id,status,scheduled_start,billing_unit,paused_reason,staff_note,farmers(full_name,phone,village),bookings(booking_code,rate,estimate,payment_method,machines(id,name))'
+      const [machines, bookings, operators, jobs] = await Promise.all([
         store.api('machines?select=id,machine_code,name,category,make_model,status,last_meter_reading,meter_unit&order=name'),
         store.api('bookings?select=' + bookingCols + '&order=created_at.desc&limit=100'),
-        store.api('profiles?select=id,full_name&role=eq.operator&is_active=eq.true')
+        store.api('profiles?select=id,full_name&role=eq.operator&is_active=eq.true'),
+        store.api('jobs?select=' + jobCols + '&order=created_at.desc&limit=50')
       ])
       const activeBookings = bookings.filter(b => ['approved', 'in_progress', 'active', 'confirmed'].includes(b.status))
-      const fleet = fleetCapacity.map(item => {
-        const booked = activeBookings.filter(b => item.match.test(b.machines?.name || '') || item.match.test(b.machines?.category || '')).length
-        const down = machines.filter(m => (item.match.test(m.name) || item.match.test(m.category)) && m.status === 'maintenance').length
-        return {
-          key: item.key,
-          label: item.label,
-          total: item.total,
-          inUse: booked,
-          maintenance: down,
-          available: Math.max(0, item.total - booked - down)
+      const categoryLabels = {
+        tractor: 'Tractors',
+        rotavator: 'Rotavators',
+        seed_drill: 'Seed Drills',
+        harvester: 'Combine Harvesters',
+        other: 'Other Equipment'
+      }
+      const groups = new Map()
+      for (const m of machines) {
+        const key = m.category || 'other'
+        if (!groups.has(key)) {
+          groups.set(key, { key, label: categoryLabels[key] || key, total: 0, available: 0, inUse: 0, maintenance: 0, isDemo: true })
         }
+        const g = groups.get(key)
+        g.total++
+        if (!/^DEMO-/i.test(m.machine_code || '')) g.isDemo = false
+        if (m.status === 'available') g.available++
+        else if (m.status === 'in_use') g.inUse++
+        else if (m.status === 'maintenance') g.maintenance++
+      }
+      const fleet = [...groups.values()]
+      fleet.push({
+        key: 'operators',
+        label: 'Operators',
+        total: operators.length,
+        inUse: activeBookings.length,
+        maintenance: 0,
+        available: Math.max(0, operators.length - activeBookings.length),
+        isDemo: operators.length > 0 && operators.every(o => /^Demo /i.test(o.full_name || ''))
       })
-      fleet.push({ key: 'small_tools', label: 'Small Tools Store', total: null, inUse: 0, maintenance: 0, available: null })
-      fleet.push({ key: 'operators', label: 'Operators', total: 10, inUse: activeBookings.length, maintenance: 0, available: Math.max(0, 10 - activeBookings.length) })
-      res.json({ machines, bookings, operators, fleet })
+      res.json({ machines, bookings, operators, fleet, jobs })
     } catch {
       res.status(503).json({ error: 'Unable to load equipment availability from Supabase.' })
     }
@@ -182,13 +193,143 @@ module.exports = function staffAuth(app, env = process.env, store = null) {
     }
   })
 
+  app.post('/api/operator/jobs/:id/start', express.json({ limit: '1kb' }), requireRole('operator', 'admin'), async (req, res) => {
+    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
+    const startMeter = Number(req.body?.startMeter)
+    if (!uuid(req.params.id) || !Number.isFinite(startMeter) || startMeter < 0) {
+      return res.status(400).json({ error: 'Enter a valid start hour meter reading.' })
+    }
+    try {
+      await store.api('jobs?id=eq.' + req.params.id, 'PATCH', {
+        status: 'in_progress',
+        staff_note: JSON.stringify({ startMeter, startedAt: new Date().toISOString() }),
+        updated_at: new Date().toISOString()
+      })
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ error: 'Could not start job in Supabase.' })
+    }
+  })
+
+  app.post('/api/operator/jobs/:id/complete', express.json({ limit: '4kb' }), requireRole('operator', 'admin'), async (req, res) => {
+    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
+    const { startMeter, endMeter, actualAcres, workNotes = '', photoNote = '', farmerConfirmed } = req.body || {}
+    const sM = Number(startMeter), eM = Number(endMeter), acres = Number(actualAcres)
+    if (!uuid(req.params.id) || !Number.isFinite(sM) || !Number.isFinite(eM) || eM < sM || !Number.isFinite(acres) || acres <= 0 || farmerConfirmed !== true) {
+      return res.status(400).json({ error: 'Enter valid start/end meter readings, acres covered, and farmer confirmation.' })
+    }
+    try {
+      const [job] = await store.api('jobs?select=id,booking_id,billing_unit,bookings(id,rate,estimate)&id=eq.' + req.params.id)
+      if (!job) return res.status(404).json({ error: 'Job not found.' })
+      const hours = Math.max(0.5, Number((eM - sM).toFixed(2)))
+      const rate = Number(job.bookings?.rate) || 0
+      const finalAmount = Math.round(rate * (job.billing_unit === 'per_acre' ? acres : hours))
+      const summary = {
+        startMeter: sM, endMeter: eM, hours, actualAcres: acres,
+        workNotes: String(workNotes).slice(0, 300),
+        photoNote: String(photoNote).slice(0, 300),
+        farmerConfirmed: true, gst: 0, finalAmount,
+        completedAt: new Date().toISOString()
+      }
+      await store.api('jobs?id=eq.' + req.params.id, 'PATCH', {
+        status: 'completed',
+        staff_note: JSON.stringify(summary),
+        updated_at: new Date().toISOString()
+      })
+      if (job.booking_id) {
+        await store.api('bookings?id=eq.' + job.booking_id, 'PATCH', {
+          status: 'completed',
+          estimate: finalAmount
+        })
+      }
+      res.json({ ok: true, hours, finalAmount, gst: 0 })
+    } catch {
+      res.status(503).json({ error: 'Could not complete job in Supabase.' })
+    }
+  })
+
+  app.post('/api/operator/jobs/:id/breakdown', express.json({ limit: '2kb' }), requireRole('operator', 'admin'), async (req, res) => {
+    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
+    const meterReading = Number(req.body?.meterReading)
+    const description = String(req.body?.description || '').trim().slice(0, 300)
+    if (!uuid(req.params.id) || !Number.isFinite(meterReading) || meterReading < 0 || !description) {
+      return res.status(400).json({ error: 'Enter current meter reading and breakdown description.' })
+    }
+    try {
+      const [job] = await store.api('jobs?select=id,job_code,booking_id,farmer_id,operator_id,bookings(id,booking_code,machine_id,machines(id,name))&id=eq.' + req.params.id)
+      if (!job) return res.status(404).json({ error: 'Job not found.' })
+      const machineId = job.bookings?.machine_id || job.bookings?.machines?.id
+      const machineName = job.bookings?.machines?.name || 'Equipment'
+      if (machineId && job.operator_id) {
+        await store.api('machine_breakdowns', 'POST', {
+          job_id: job.id,
+          machine_id: machineId,
+          operator_id: job.operator_id,
+          meter_reading: meterReading,
+          description,
+          can_continue: false,
+          job_paused: true,
+          status: 'reported',
+          client_request_id: randomUUID()
+        })
+        await store.api('machines?id=eq.' + machineId, 'PATCH', {
+          status: 'maintenance',
+          updated_at: new Date().toISOString()
+        })
+      }
+      await store.api('jobs?id=eq.' + job.id, 'PATCH', {
+        status: 'paused',
+        paused_reason: description,
+        updated_at: new Date().toISOString()
+      })
+      if (job.farmer_id) {
+        await store.api('booking_notifications', 'POST', {
+          id: 'breakdown-' + randomUUID(),
+          farmer_id: job.farmer_id,
+          booking_id: job.booking_id || null,
+          body: `Alert: Breakdown reported on ${machineName} (${description}). Our mechanic has been notified and we will update your schedule shortly.`,
+          status: 'sent',
+          reply_language: 'en-IN'
+        })
+      }
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ error: 'Could not report breakdown.' })
+    }
+  })
+
   app.get('/api/mechanic/overview', requireRole('mechanic', 'admin'), async (req, res) => {
     if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
     try {
-      const machines = await store.api('machines?select=id,machine_code,name,category,make_model,status,last_meter_reading,meter_unit&order=name')
-      res.json({ machines })
+      const [machines, breakdowns] = await Promise.all([
+        store.api('machines?select=id,machine_code,name,category,make_model,status,last_meter_reading,meter_unit&order=name'),
+        store.api('machine_breakdowns?select=id,job_id,machine_id,meter_reading,description,status,reported_at,machines(name,machine_code),jobs(job_code)&order=reported_at.desc&limit=20')
+      ])
+      res.json({ machines, breakdowns })
     } catch {
       res.status(503).json({ error: 'Unable to load fleet status from Supabase.' })
+    }
+  })
+
+  app.post('/api/mechanic/breakdowns/:id/resolve', express.json({ limit: '1kb' }), requireRole('mechanic', 'admin'), async (req, res) => {
+    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
+    const note = String(req.body?.note || 'Repaired and inspected').trim().slice(0, 300)
+    if (!uuid(req.params.id)) return res.status(400).json({ error: 'Invalid breakdown ID.' })
+    try {
+      const [bd] = await store.api('machine_breakdowns?select=id,machine_id&id=eq.' + req.params.id)
+      await store.api('machine_breakdowns?id=eq.' + req.params.id, 'PATCH', {
+        status: 'resolved',
+        staff_resolution_note: note
+      })
+      if (bd?.machine_id) {
+        await store.api('machines?id=eq.' + bd.machine_id, 'PATCH', {
+          status: 'available',
+          updated_at: new Date().toISOString()
+        })
+      }
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ error: 'Could not resolve breakdown.' })
     }
   })
 
