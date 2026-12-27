@@ -50,10 +50,32 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
   bool _submitting = false;
   String? _submitError;
 
-  static const int _deliveryFee = 500;
+  bool get live => widget.equipment.unit != null;
+  bool get daily => widget.equipment.unit == 'day';
+  bool _bigha = false;
+  int _hour = 6, _hours = 4;
+  double get acres => _useNewField
+      ? (double.tryParse(_areaCtrl.text) ?? 0) *
+            (_bigha ? widget.equipment.bigha! : 1)
+      : _savedFields.firstWhere((f) => f.id == _selectedFieldId).areaAcres;
+  int get _deliveryFee => live ? 0 : 500;
+  DateTime get slot => DateTime.utc(
+    _startDate.year,
+    _startDate.month,
+    _startDate.day,
+    _hour,
+  ).subtract(const Duration(minutes: 330));
 
   int get _days => _endDate.difference(_startDate).inDays + 1;
-  int get _baseRent => widget.equipment.dailyRateInr * _days;
+  int get _baseRent => live
+      ? (widget.equipment.hourlyRateInr *
+                (daily
+                    ? _days
+                    : widget.equipment.unit == "acre"
+                    ? (acres.isFinite ? acres : 0)
+                    : _hours))
+            .round()
+      : widget.equipment.dailyRateInr * _days;
   int get _totalPayable => _baseRent + _deliveryFee;
 
   @override
@@ -61,6 +83,11 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
     super.initState();
     _service = widget.farmerApiService ?? FarmerApiService();
     _villageCtrl.text = widget.farmerSession?.village ?? '';
+    if (live) {
+      _startDate = DateUtils.dateOnly(DateTime.now())
+          .add(const Duration(days: 1));
+      _endDate = _startDate;
+    }
     _loadSavedFields();
   }
 
@@ -96,8 +123,10 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(2026, 1, 1),
-      lastDate: DateTime(2028, 12, 31),
+      firstDate: live
+          ? DateUtils.dateOnly(DateTime.now())
+          : DateTime(2026, 1, 1),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -110,9 +139,39 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
     });
   }
 
+  Future<void> _checkSlot() async {
+    final village = _useNewField
+        ? _villageCtrl.text.trim()
+        : _savedFields.firstWhere((f) => f.id == _selectedFieldId).village;
+    final messenger = ScaffoldMessenger.of(context);
+    final selected = slot;
+    String message;
+    try {
+      final count = await _service.capacity(
+        widget.farmerSession!.sessionToken!,
+        widget.equipment.serviceCode,
+        selected,
+        daily ? _days * 24 : _hours,
+        village,
+      );
+      message = count == 0
+          ? 'No free slot · Request to join queue'
+          : '$count free · Subject to approval';
+    } catch (_) {
+      message = 'Check village, dates and connection';
+    }
+    if (mounted && selected == slot) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   Future<void> _confirmBooking() async {
     if (_submitting) return;
     setState(() => _submitError = null);
+    if (live && (!slot.isAfter(DateTime.now()) || (daily && _days > 30))) {
+      setState(() => _submitError = 'Choose a future slot, up to 30 days');
+      return;
+    }
 
     if (_useNewField && !(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -132,11 +191,13 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
           fieldId: _useNewField ? null : _selectedFieldId,
           fieldName: _useNewField ? _fieldNameCtrl.text.trim() : null,
           village: _useNewField ? _villageCtrl.text.trim() : null,
-          areaAcres: _useNewField ? double.parse(_areaCtrl.text.trim()) : null,
+          areaAcres: _useNewField ? acres : null,
           crop: _useNewField ? _cropCtrl.text.trim() : null,
           serviceCode: widget.equipment.serviceCode,
-          requestedSlotStart: _startDate,
-          requestedSlotEnd: _endDate.add(const Duration(hours: 18)),
+          requestedSlotStart: live ? slot : _startDate,
+          requestedSlotEnd: live
+              ? slot.add(Duration(hours: daily ? _days * 24 : _hours))
+              : _endDate.add(const Duration(hours: 18)),
           paymentMethod: _paymentMethod,
           totalPayableInr: _totalPayable.toDouble(),
         );
@@ -178,6 +239,10 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
     );
 
     if (!mounted) return;
+    if (live) {
+      Navigator.of(context).pop(booking);
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
@@ -273,7 +338,9 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '₹${eq.hourlyRateInr}/hr · ₹${inrFmt.format(eq.dailyRateInr)}/day',
+                                  live
+                                      ? eq.tariff
+                                      : '₹${eq.hourlyRateInr}/hr · ₹${inrFmt.format(eq.dailyRateInr)}/day',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -326,41 +393,83 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                               ),
                             ),
                           ),
-                          const Icon(
-                            LucideIcons.arrowRight,
-                            size: 16,
-                            color: AppTheme.textSecondary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: InkWell(
-                              onTap: () => _pickDate(isStart: false),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    h ? 'समाप्त' : 'End',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.textSecondary,
+                          if (!live || daily) ...[
+                            const Icon(
+                              LucideIcons.arrowRight,
+                              size: 16,
+                              color: AppTheme.textSecondary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: InkWell(
+                                onTap: () => _pickDate(isStart: false),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      h ? 'समाप्त' : 'End',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppTheme.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${dateFmt.format(_endDate)} ($_days ${h ? "दिन" : "Days"})',
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${dateFmt.format(_endDate)} ($_days ${h ? "दिन" : "Days"})',
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
+                    if (live)
+                      Wrap(
+                        spacing: 12,
+                        children: [
+                          DropdownButton<int>(
+                            value: _hour,
+                            items: [
+                              for (int i = 6; i < 20; i++)
+                                DropdownMenuItem(
+                                  value: i,
+                                  child: Text('$i:00 IST'),
+                                ),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _hour = v!;
+                              _hours = 1;
+                            }),
+                          ),
+                          if (!daily)
+                            DropdownButton<int>(
+                              value: _hours,
+                              items: [
+                                for (int i = 1; i <= 20 - _hour; i++)
+                                  DropdownMenuItem(
+                                    value: i,
+                                    child: Text('$i hr'),
+                                  ),
+                              ],
+                              onChanged: (v) => setState(() => _hours = v!),
+                            ),
+                          if (_useNewField && eq.bigha != null && eq.bigha! > 0)
+                            FilterChip(
+                              label: Text(
+                                'Bigha × ${eq.bigha} = ${acres.toStringAsFixed(2)} ac',
+                              ),
+                              selected: _bigha,
+                              onSelected: (v) => setState(() => _bigha = v),
+                            ),
+                        ],
+                      ),
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -421,12 +530,15 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                                     Expanded(
                                       child: TextFormField(
                                         controller: _areaCtrl,
+                                        onChanged: (_) => setState(() {}),
                                         keyboardType:
                                             const TextInputType.numberWithOptions(
                                               decimal: true,
                                             ),
                                         decoration: InputDecoration(
-                                          labelText: h
+                                          labelText: _bigha
+                                              ? 'Bigha'
+                                              : h
                                               ? 'क्षेत्रफल (एकड़)'
                                               : 'Area (Acres)',
                                         ),
@@ -434,7 +546,9 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                                           final a = double.tryParse(
                                             v?.trim() ?? '',
                                           );
-                                          if (a == null || a <= 0) {
+                                          if (a == null ||
+                                              !a.isFinite ||
+                                              a <= 0) {
                                             return 'Valid acres';
                                           }
                                           return null;
@@ -496,7 +610,9 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                           ),
                           const SizedBox(height: 10),
                           _SummaryRow(
-                            label: h
+                            label: live
+                                ? 'Estimate · ${eq.tariff}'
+                                : h
                                 ? 'मूल किराया ($_days दिन)'
                                 : 'Base Rent ($_days Days)',
                             value: '₹${inrFmt.format(_baseRent)}',
@@ -508,16 +624,34 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                           ),
                           const SizedBox(height: 6),
                           _SummaryRow(
-                            label: h ? 'ऑपरेटर शुल्क' : 'Operator Charges',
-                            value: h ? 'शामिल है' : 'Included',
+                            label: daily
+                                ? 'Refundable deposit'
+                                : h
+                                ? 'ऑपरेटर शुल्क'
+                                : 'Operator Charges',
+                            value: daily
+                                ? '₹1,000'
+                                : h
+                                ? 'शामिल है'
+                                : 'Included',
                           ),
+                          if (live)
+                            TextButton.icon(
+                              onPressed: _checkSlot,
+                              icon: const Icon(Icons.schedule),
+                              label: Text(h ? 'समय जाँचें' : 'Check slot'),
+                            ),
                           const Divider(height: 20),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
-                                  h ? 'कुल देय राशि' : 'Total Payable',
+                                  live
+                                      ? 'Estimate'
+                                      : h
+                                      ? 'कुल देय राशि'
+                                      : 'Total Payable',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -555,7 +689,8 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
                           [
                             'Cash on Delivery',
                             'UPI (GPay / PhonePe)',
-                            'Net Banking',
+                            if (live) 'After harvest',
+                            if (!live) 'Net Banking',
                           ].map((method) {
                             final selected = _paymentMethod == method;
                             return InkWell(
@@ -640,6 +775,8 @@ class _BookEquipmentScreenState extends State<BookEquipmentScreen> {
               child: RentalButton(
                 label: _submitting
                     ? (h ? 'सहेज रहे हैं…' : 'Scheduling…')
+                    : live
+                    ? (h ? 'अनुरोध भेजें' : 'Request slot')
                     : (h
                           ? 'बुकिंग की पुष्टि करें'
                           : 'Confirm & Schedule Booking'),

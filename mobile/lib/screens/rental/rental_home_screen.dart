@@ -49,6 +49,29 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   late final FarmerApiService _apiService;
   late final FarmerSpeechService _speechService;
   List<FarmerBookingModel> _remoteBookings = const [];
+  List<RentalEquipment> _fleet = [];
+  String _summary = 'Loading fleet…';
+  Future<void> _loadFleet(String token) async {
+    try {
+      final data = await _apiService.fetchFleet(token);
+      final items = [
+        for (final row in data['items'])
+          RentalEquipment.live(
+            row,
+            (data['acresPerBigha'] as num?)?.toDouble(),
+          ),
+      ];
+      if (mounted) {
+        setState(() {
+          _fleet = items;
+          _summary = "${data['operators']} active operators · Ready / total";
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _summary = 'Fleet unavailable · Retry');
+    }
+  }
+
   bool _loadingBookings = false;
   String? _bookingsError;
 
@@ -70,6 +93,7 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       _bookingsError = null;
     });
     try {
+      _loadFleet(token);
       final rows = await _apiService.fetchBookings(token);
       if (mounted) setState(() => _remoteBookings = rows);
     } on FarmerApiException catch (e) {
@@ -89,16 +113,20 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
   }
 
   List<RentalEquipment> get _filteredEquipment {
-    return RentalMockData.equipmentList.where((e) {
-      final matchesCat =
-          _selectedCategory == null || e.categoryId == _selectedCategory;
-      final q = _searchQuery.trim().toLowerCase();
-      final matchesSearch =
-          q.isEmpty ||
-          e.name.toLowerCase().contains(q) ||
-          e.categoryId.toLowerCase().contains(q);
-      return matchesCat && matchesSearch;
-    }).toList();
+    return (widget.farmerSession?.sessionToken == null
+            ? RentalMockData.equipmentList
+            : _fleet)
+        .where((e) {
+          final matchesCat =
+              _selectedCategory == null || e.categoryId == _selectedCategory;
+          final q = _searchQuery.trim().toLowerCase();
+          final matchesSearch =
+              q.isEmpty ||
+              e.name.toLowerCase().contains(q) ||
+              e.categoryId.toLowerCase().contains(q);
+          return matchesCat && matchesSearch;
+        })
+        .toList();
   }
 
   Future<void> _openEquipment(RentalEquipment equipment) async {
@@ -182,7 +210,10 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
       bottomNavigationBar: RentalBottomNav(
         currentIndex: _navIndex,
         isHindi: h,
-        onTap: (i) => setState(() => _navIndex = i),
+        onTap: (i) {
+          setState(() => _navIndex = i);
+          if (i == 2) _loadBookings();
+        },
       ),
     );
   }
@@ -217,10 +248,17 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
           searchController: _searchCtrl,
           onSearchChanged: (v) => setState(() => _searchQuery = v),
           onBellTap: () {
+            if (widget.farmerSession?.sessionToken != null) {
+              setState(() => _navIndex = 2);
+              _loadBookings();
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  h
+                  widget.farmerSession?.sessionToken != null
+                      ? 'My Bookings · मेरी बुकिंग'
+                      : h
                       ? 'कोई नई सूचना नहीं है।'
                       : 'Booking #DR-89021 is En Route to your farm.',
                 ),
@@ -234,6 +272,12 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
             padding: const EdgeInsets.only(bottom: AppTheme.fabClearance),
             children: [
               const SizedBox(height: AppTheme.space16),
+              if (widget.farmerSession?.sessionToken != null)
+                ListTile(
+                  title: Text(_summary),
+                  trailing: const Icon(Icons.refresh),
+                  onTap: _loadBookings,
+                ),
               // Browse Categories (equipment-led pill chips)
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -380,41 +424,43 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                   ),
                 ),
               const SizedBox(height: AppTheme.space20),
-              // Seasonal offer banner (compact, below primary equipment discovery)
-              SizedBox(
-                height: 118,
-                child: PageView.builder(
-                  controller: _offerPageCtrl,
-                  itemCount: RentalMockData.offers.length,
-                  onPageChanged: (i) => setState(() => _offerIndex = i),
-                  itemBuilder: (context, index) {
-                    final offer = RentalMockData.offers[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTheme.gutter,
-                      ),
-                      child: _OfferBannerCard(offer: offer, isHindi: h),
-                    );
-                  },
+              if (widget.farmerSession?.sessionToken == null) ...[
+                // Seasonal offer banner (compact, below primary equipment discovery)
+                SizedBox(
+                  height: 118,
+                  child: PageView.builder(
+                    controller: _offerPageCtrl,
+                    itemCount: RentalMockData.offers.length,
+                    onPageChanged: (i) => setState(() => _offerIndex = i),
+                    itemBuilder: (context, index) {
+                      final offer = RentalMockData.offers[index];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTheme.gutter,
+                        ),
+                        child: _OfferBannerCard(offer: offer, isHindi: h),
+                      );
+                    },
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppTheme.space8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(RentalMockData.offers.length, (i) {
-                  final active = i == _offerIndex;
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: active ? 18 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: active ? AppTheme.primaryGreen : AppTheme.border,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  );
-                }),
-              ),
+                const SizedBox(height: AppTheme.space8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(RentalMockData.offers.length, (i) {
+                    final active = i == _offerIndex;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: active ? 18 : 6,
+                      height: 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: active ? AppTheme.primaryGreen : AppTheme.border,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    );
+                  }),
+                ),
+              ],
             ],
           ),
         ),
@@ -664,7 +710,12 @@ class _RentalHomeScreenState extends State<RentalHomeScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Status: ${b.status.toUpperCase()}',
+                                    '${b.requestedSlotStart} · ${b.status.toUpperCase()}\n${switch (b.status) {
+                                      "approved" => "बुकिंग पक्की है",
+                                      "requested" => "प्रतीक्षा सूची",
+                                      "pending" => "अनुरोध मिला, मंज़ूरी बाकी है",
+                                      _ => "",
+                                    }}\n${b.receipt}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.primaryGreen,

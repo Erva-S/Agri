@@ -186,116 +186,124 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                           },
                         ),
                         const SizedBox(height: 14),
-                        // Hourly & Daily Price Box (4-hour minimum on hourly only)
-                        InfoCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    RichText(
-                                      text: TextSpan(
-                                        style: const TextStyle(
-                                          color: AppTheme.textPrimary,
+                        if (eq.unit != null)
+                          InfoCard(
+                            child: Text(
+                              '${eq.tariff} · ${eq.ready}/${eq.count} ready',
+                            ),
+                          )
+                        else
+                          // Hourly & Daily Price Box (4-hour minimum on hourly only)
+                          InfoCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      RichText(
+                                        text: TextSpan(
+                                          style: const TextStyle(
+                                            color: AppTheme.textPrimary,
+                                          ),
+                                          children: [
+                                            TextSpan(
+                                              text: '₹${eq.hourlyRateInr}',
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text: h ? ' / घंटा' : ' / Hour',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: AppTheme.textSecondary,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        children: [
-                                          TextSpan(
-                                            text: '₹${eq.hourlyRateInr}',
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: h ? ' / घंटा' : ' / Hour',
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                        ],
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      h
-                                          ? 'न्यूनतम 4 घंटे की बुकिंग'
-                                          : 'Minimum 4 hours booking',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        h
+                                            ? 'न्यूनतम 4 घंटे की बुकिंग'
+                                            : 'Minimum 4 hours booking',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.background,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppTheme.border),
-                                ),
-                                child: Text(
-                                  h ? 'या' : 'OR',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textSecondary,
+                                    ],
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    RichText(
-                                      text: TextSpan(
-                                        style: const TextStyle(
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: '₹${eq.dailyRateInr}',
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: h ? ' / दिन' : ' / Day',
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.background,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: AppTheme.border),
+                                  ),
+                                  child: Text(
+                                    h ? 'या' : 'OR',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textSecondary,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      h
-                                          ? 'पूरा दिन (8 घंटे)'
-                                          : 'Full day rental',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      RichText(
+                                        text: TextSpan(
+                                          style: const TextStyle(
+                                            color: AppTheme.textPrimary,
+                                          ),
+                                          children: [
+                                            TextSpan(
+                                              text: '₹${eq.dailyRateInr}',
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text: h ? ' / दिन' : ' / Day',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: AppTheme.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        h
+                                            ? 'पूरा दिन (8 घंटे)'
+                                            : 'Full day rental',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
                         const SizedBox(height: 14),
                         Text(
                           h ? eq.descriptionHi : eq.descriptionEn,
@@ -306,79 +314,80 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        // Operator Card
-                        InfoCard(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 22,
-                                backgroundColor: const Color(0xFFDCFCE7),
-                                child: Text(
-                                  eq.operatorName.substring(0, 1),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.primaryGreen,
+                        if (eq.unit == null) // Operator Card
+                          InfoCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 22,
+                                  backgroundColor: const Color(0xFFDCFCE7),
+                                  child: Text(
+                                    eq.operatorName.substring(0, 1),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.primaryGreen,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      h ? 'ऑपरेटर:' : 'Operator:',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                    Text(
-                                      eq.operatorName,
-                                      style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          '${eq.operatorRating}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        h ? 'ऑपरेटर:' : 'Operator:',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textSecondary,
                                         ),
-                                        const Icon(
-                                          Icons.star_rounded,
-                                          size: 14,
-                                          color: AppTheme.accentAmber,
+                                      ),
+                                      Text(
+                                        eq.operatorName,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
                                         ),
-                                        Flexible(
-                                          child: Text(
-                                            ' · ${eq.operatorExperience}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            '${eq.operatorRating}',
                                             style: const TextStyle(
                                               fontSize: 12,
-                                              color: AppTheme.textSecondary,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 14,
+                                            color: AppTheme.accentAmber,
+                                          ),
+                                          Flexible(
+                                            child: Text(
+                                              ' · ${eq.operatorExperience}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppTheme.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Icon(
-                                LucideIcons.chevronRight,
-                                size: 18,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ],
+                                const Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 18,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),

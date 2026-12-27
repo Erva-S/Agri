@@ -23,6 +23,9 @@ class EquipmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (equipment.unit != null) {
+      return _LiveCard(equipment, onTap);
+    }
     final inr = NumberFormat('#,##,###', 'en_IN');
     return Container(
       width: 224,
@@ -171,6 +174,9 @@ class EquipmentListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (equipment.unit != null) {
+      return _LiveCard(equipment, onTap);
+    }
     final inr = NumberFormat('#,##,###', 'en_IN');
     return Container(
       decoration: AppTheme.cardDecoration(),
@@ -345,6 +351,51 @@ class _AvailabilityPill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LiveCard extends StatelessWidget {
+  final RentalEquipment equipment;
+  final VoidCallback onTap;
+  const _LiveCard(this.equipment, this.onTap);
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 224,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              EquipmentPhoto(categoryId: equipment.categoryId, height: 92),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    Text(
+                      equipment.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      equipment.tariff,
+                      style: const TextStyle(
+                        color: AppTheme.primaryGreen,
+                        fontSize: 17,
+                      ),
+                    ),
+                    Text(
+                      '${equipment.ready}/${equipment.count} ready · Check slot',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

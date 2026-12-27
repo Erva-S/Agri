@@ -10,7 +10,7 @@ create table public.rental_rates(
 alter table public.profiles add column demo boolean not null default false;
 alter table public.bookings add column machine_id uuid references public.machines,
  add column reserved_operator uuid references public.profiles,
- add column rate numeric(10,2), add column estimate numeric(12,2), add column payment_method text,
+ add column rate numeric(10,2), add column estimate numeric(12,2), add column if not exists payment_method text,
  add column decision_reason text, add column travel_minutes integer default 0;
 create table public.booking_requests(
  id uuid primary key default gen_random_uuid(), farmer_id uuid not null references public.farmers,

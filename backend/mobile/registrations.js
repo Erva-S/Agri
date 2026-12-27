@@ -147,7 +147,7 @@ function openSupabaseRegistrations(env = process.env) {
         .maybeSingle()
       if (chkErr) throw chkErr
       if (verifiedFarmer) {
-        const err = new Error('This mobile number is already verified. Please use AI Call Sign In.')
+        const err = new Error('This mobile number is already verified. Use your enrolled biometrics or contact staff for recovery.')
         err.code = 'VERIFIED_EXISTS'
         throw err
       }
@@ -168,11 +168,17 @@ function openSupabaseRegistrations(env = process.env) {
       return { sessionToken: session.sessionToken, farmer }
     },
 
+    async fleet() {
+      const {data,error}=await supabase.rpc('mobile_fleet')
+      if(error) throw error
+      return data
+    },
+
     async listServices() {
       const { data, error } = await supabase
         .from('services')
         .select('id, code, name, name_hi, billing_unit, category, hourly_rate_inr, daily_rate_inr, delivery_fee_inr')
-        .order('code', { ascending: true })
+        .not('code','like','DEMO-web-%').order('code', { ascending: true })
       if (error) throw error
       return data || []
     },
@@ -216,7 +222,8 @@ function openSupabaseRegistrations(env = process.env) {
         .select(`
           id, booking_code, farmer_id, field_id, service_id, billing_unit,
           requested_slot_start, requested_slot_end, source_channel, status,
-          payment_method, total_payable_inr, notes, created_at,
+          payment_method, total_payable_inr, notes, created_at, rate, estimate,
+          dharti_events(kind,amount,info), booking_notifications(body),
           fields ( id, name, village, area_acres, crop ),
           services ( id, code, name, name_hi, billing_unit, hourly_rate_inr, daily_rate_inr )
         `)
@@ -228,7 +235,13 @@ function openSupabaseRegistrations(env = process.env) {
       }
       const { data, error } = await query
       if (error) throw error
-      return data || []
+      const ids = data.filter(b=>b.status==='requested').map(b=>b.id)
+      if(ids.length){
+        const queue=await supabase.from('mobile_waitlist').select('id,position').in('id',ids)
+        if(queue.error) throw queue.error
+        for(const b of data) b.position=queue.data.find(q=>q.id===b.id)?.position
+      }
+      return data.map(b=>({...b,dharti_events:b.dharti_events.filter(e=>['issue','return','invoice','correction','payment'].includes(e.kind))}))
     },
 
     async createBooking(session, {
@@ -396,7 +409,7 @@ function createMemoryRegistrations() {
     async manualSignIn({ name, village, phone, language = 'en' }) {
       const verified = [...farmers.values()].find((f) => f.phone === phone && f.phone_verified)
       if (verified) {
-        const err = new Error('This mobile number is already verified. Please use AI Call Sign In.')
+        const err = new Error('This mobile number is already verified. Use your enrolled biometrics or contact staff for recovery.')
         err.code = 'VERIFIED_EXISTS'
         throw err
       }

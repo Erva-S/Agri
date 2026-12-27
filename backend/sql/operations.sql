@@ -34,10 +34,11 @@ grant select,insert on dharti_photos to service_role;
 update rental_rates r set tariff=case m.category when 'tractor' then 1000 when 'rotavator' then 1000 when 'seed_drill' then 900 when 'harvester' then 2000 else 300 end,
  basis=case when m.category in ('seed_drill','harvester') then 'per_acre' when m.category='other' then 'per_day' else 'hourly' end,
  attachment=case when m.category='tractor' then (select id from machines where machine_code='DEMO-rotavator') when m.category='rotavator' then (select id from machines where machine_code='DEMO-tractor') end
- from machines m where r.machine_id=m.id and r.demo and m.machine_code in ('DEMO-tractor','DEMO-rotavator','DEMO-seed_drill','DEMO-harvester','DEMO-sprayer');
+ from machines m where current_setting('dharti.mobile_setup',true) is distinct from 'on' and r.machine_id=m.id and r.demo and m.machine_code in ('DEMO-tractor','DEMO-rotavator','DEMO-seed_drill','DEMO-harvester','DEMO-sprayer');
 do $$
 declare x record; mid uuid; sid uuid;
 begin
+ if current_setting('dharti.mobile_setup',true)='on' then return; end if;
  for x in select * from (values ('pump','Water pump',300,'per_day'),('reaper','Straw reaper',900,'per_acre')) as a(code,label,price,basis) loop
  insert into machines(machine_code,name,category,make_model) values('DEMO-web-'||x.code,'Demo '||x.label,'other','Demo') returning id into mid;
  insert into services(code,name,name_hi,billing_unit) values('DEMO-web-'||x.code,x.label,x.label,'hourly') returning id into sid;

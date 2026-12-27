@@ -47,6 +47,13 @@ begin
   perform set_config('TimeZone', 'Asia/Kolkata', true);
   v_today := date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata';
 
+  -- When mobile operations is installed, reuse the incremental fleet seed.
+  -- Legacy fixtures below use independent UUIDs and must not duplicate assets.
+  if to_regprocedure('public.mobile_seed_fleet()') is not null then
+    perform public.mobile_seed_fleet();
+    return;
+  end if;
+
   -- Ensure all 6 services exist without altering existing rows
   insert into public.services (id, code, name, name_hi, billing_unit, category, hourly_rate_inr, daily_rate_inr, delivery_fee_inr, description)
   values

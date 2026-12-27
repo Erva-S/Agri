@@ -68,7 +68,68 @@ class RentalEquipment {
   final String imageUrl;
   final List<EquipmentSpec> specs;
 
+  final String? unit;
+  final double? bigha;
+  final int count;
+  final int ready;
+  String get tariff => '₹$hourlyRateInr/$unit';
+  factory RentalEquipment.live(Map row, double? factor) {
+    final code = row['code'] as String;
+    final (name, category) = switch (code) {
+      'ROTAVATOR' => ('Tractor + Rotavator', 'rotavators'),
+      'TRACTOR_ONLY' => ('Tractor', 'tractors'),
+      'SEED_DRILL' => ('Seed Drill', 'seed_drills'),
+      'HARVESTER' => ('Combine Harvester', 'harvesters'),
+      'REAPER' => ('Straw Reaper', 'reapers'),
+      'PUMP' => ('Water Pump', 'tools'),
+      'BATTERY' => ('Battery Sprayer', 'tools'),
+      _ => (code, 'other'),
+    };
+    final daily = row['unit'] == 'per_day';
+    final price = (row['rate'] as num).toInt();
+    final note = daily
+        ? '₹1,000 refundable deposit'
+        : code == 'ROTAVATOR'
+        ? 'Operator and diesel included'
+        : code == 'SEED_DRILL'
+        ? 'Includes tractor and operator'
+        : 'With operator';
+    return RentalEquipment(
+      id: code,
+      serviceCode: code,
+      categoryId: category,
+      name: name,
+      count: row['count'],
+      ready: row['ready'],
+      bigha: factor,
+      unit: daily
+          ? 'day'
+          : row['unit'] == 'per_acre'
+          ? 'acre'
+          : 'hr',
+      hourlyRateInr: price,
+      dailyRateInr: price,
+      subtitleEn: note,
+      subtitleHi: note,
+      descriptionEn: 'Subject to slot approval',
+      descriptionHi: 'समय की मंज़ूरी बाकी है',
+      rating: 0,
+      reviewCount: 0,
+      distanceKm: 0,
+      withOperator: !daily,
+      operatorName: 'Pending',
+      operatorRating: 0,
+      operatorExperience: '',
+      operatorPhone: '',
+      imageUrl: '',
+      specs: const [],
+    );
+  }
   const RentalEquipment({
+    this.unit,
+    this.bigha,
+    this.count = 0,
+    this.ready = 0,
     required this.id,
     required this.serviceCode,
     required this.categoryId,
@@ -134,6 +195,18 @@ class RentalMockData {
   ];
 
   static const List<RentalCategory> categories = [
+    RentalCategory(
+      id: 'tools',
+      labelEn: 'Small Tools',
+      labelHi: 'उपकरण',
+      tint: Color(0xFFE8F5E9),
+    ),
+    RentalCategory(
+      id: 'reapers',
+      labelEn: 'Reapers',
+      labelHi: 'रीपर',
+      tint: Color(0xFFFFF8E1),
+    ),
     RentalCategory(
       id: 'tractors',
       labelEn: 'Tractors',
