@@ -193,60 +193,19 @@ module.exports = function staffAuth(app, env = process.env, store = null) {
     }
   })
 
-  app.post('/api/operator/jobs/:id/start', express.json({ limit: '1kb' }), requireRole('operator', 'admin'), async (req, res) => {
-    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
-    const startMeter = Number(req.body?.startMeter)
-    if (!uuid(req.params.id) || !Number.isFinite(startMeter) || startMeter < 0) {
-      return res.status(400).json({ error: 'Enter a valid start hour meter reading.' })
-    }
-    try {
-      await store.api('jobs?id=eq.' + req.params.id, 'PATCH', {
-        status: 'in_progress',
-        staff_note: JSON.stringify({ startMeter, startedAt: new Date().toISOString() }),
-        updated_at: new Date().toISOString()
-      })
-      res.json({ ok: true })
-    } catch {
-      res.status(503).json({ error: 'Could not start job in Supabase.' })
-    }
-  })
-
-  app.post('/api/operator/jobs/:id/complete', express.json({ limit: '4kb' }), requireRole('operator', 'admin'), async (req, res) => {
-    if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
-    const { startMeter, endMeter, actualAcres, workNotes = '', photoNote = '', farmerConfirmed } = req.body || {}
-    const sM = Number(startMeter), eM = Number(endMeter), acres = Number(actualAcres)
-    if (!uuid(req.params.id) || !Number.isFinite(sM) || !Number.isFinite(eM) || eM < sM || !Number.isFinite(acres) || acres <= 0 || farmerConfirmed !== true) {
-      return res.status(400).json({ error: 'Enter valid start/end meter readings, acres covered, and farmer confirmation.' })
-    }
-    try {
-      const [job] = await store.api('jobs?select=id,booking_id,billing_unit,bookings(id,rate,estimate)&id=eq.' + req.params.id)
-      if (!job) return res.status(404).json({ error: 'Job not found.' })
-      const hours = Math.max(0.5, Number((eM - sM).toFixed(2)))
-      const rate = Number(job.bookings?.rate) || 0
-      const finalAmount = Math.round(rate * (job.billing_unit === 'per_acre' ? acres : hours))
-      const summary = {
-        startMeter: sM, endMeter: eM, hours, actualAcres: acres,
-        workNotes: String(workNotes).slice(0, 300),
-        photoNote: String(photoNote).slice(0, 300),
-        farmerConfirmed: true, gst: 0, finalAmount,
-        completedAt: new Date().toISOString()
-      }
-      await store.api('jobs?id=eq.' + req.params.id, 'PATCH', {
-        status: 'completed',
-        staff_note: JSON.stringify(summary),
-        updated_at: new Date().toISOString()
-      })
-      if (job.booking_id) {
-        await store.api('bookings?id=eq.' + job.booking_id, 'PATCH', {
-          status: 'completed',
-          estimate: finalAmount
-        })
-      }
-      res.json({ ok: true, hours, finalAmount, gst: 0 })
-    } catch {
-      res.status(503).json({ error: 'Could not complete job in Supabase.' })
-    }
-  })
+  // Keep legacy URLs on the same transactional work flow.
+  for(const action of ['start','complete']){
+    app.post('/api/operator/jobs/:id/'+action,express.json({limit:'2mb'}),requireRole('operator','admin'),async(req,res)=>{
+      try {
+        if(!uuid(req.params.id))throw Error()
+        const [j]=await store.api('jobs?select=booking_id&id=eq.'+req.params.id)
+        const k=action==='start'?'start':'invoice'
+        const payload=require('./operations').check(req.staff.role,k,{...req.body,booking:j.booking_id,meter:req.body.startMeter,idle:req.body.idle??0})
+        const result=await store.api('rpc/dharti_record','POST',{k,payload,who:req.staff.id,token:randomUUID()})
+        res.json({ok:true,...result.info})
+      }catch{res.status(409).json({error:'Check the job, field photo and readings.'})}
+    })
+  }
 
   app.post('/api/operator/jobs/:id/breakdown', express.json({ limit: '2kb' }), requireRole('operator', 'admin'), async (req, res) => {
     if (!store?.api) return res.status(503).json({ error: 'Supabase store is not configured.' })
@@ -288,7 +247,7 @@ module.exports = function staffAuth(app, env = process.env, store = null) {
           farmer_id: job.farmer_id,
           booking_id: job.booking_id || null,
           body: `Alert: Breakdown reported on ${machineName} (${description}). Our mechanic has been notified and we will update your schedule shortly.`,
-          status: 'sent',
+          status: 'pending',
           reply_language: 'en-IN'
         })
       }

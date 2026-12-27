@@ -64,6 +64,7 @@ function render(){
   $('#lang').onchange=e=>{data.lang=+e.target.value;save();render()}
   $('nav').innerHTML=tabs.map((t,i)=>btn('tab:'+i,icon(['home','explore','book','user'][i])+tr(t),page===i?'current':'')).join('')
   main.innerHTML=`${page?'<h1>'+tr(tabs[page])+'</h1>':''}
+  ${demo?"":'<div class="line"><a class="primary" href="/operations.html?view=farmer">My Khata · Payments</a><a href="/operations.html?view=farmer&tab=My%20farms">Saved farms →</a></div>'}
   ${page<2?catalog():page===2?(demo?bookings():rentalHistory()):profile()}
   <div class="help">${btn('support',icon('headset')+tr(support),'primary')}<small>${demo?'Preview · <a href="/">Exit preview</a>':'Signed in'} · Demo equipment · Signed-in requests use Supabase</small></div>`
   if(!demo && page===0){$('.offer')?.remove();$('.hero').insertAdjacentHTML('afterend',rentalBanner())}
@@ -78,7 +79,7 @@ function render(){
   if(!demo && page===3){
     const summary=main.querySelector('.panel strong')
     if(summary)summary.textContent='Approved estimates · '+fmt(rentals.orders.filter(b=>b.status==='approved').reduce((a,b)=>a+Number(b.estimate),0))
-    $('#payment').querySelector('[value=Khata]')?.remove()
+
   }
   if(page===3){
     $('#payment').onchange=e=>{data.pay=e.target.value;save()}
@@ -101,7 +102,7 @@ function catalog(){
   <div id="results"></div>${page?'':plots()}`
 }
 function filters(){
-  return `<div id="filters" class="row"><label>Max / hr <b id="amount">${fmt(price)}</b><input type="range" min="400" max="2500" step="50" value="${price}" id="price"></label>
+  return `<div id="filters" class="row"><label>Max rate <b id="amount">${fmt(price)}</b><input type="range" min="400" max="2500" step="50" value="${price}" id="price"></label>
   <label>Minimum HP<select id="hp">${[0,30,40,50,75,100].map(n=>option(n,n||'Any',hp)).join('')}</select></label>
   <label class="agree"><input type="checkbox" id="available" ${only?'checked':''}>Available now</label>
   ${btn('likes',icon('heart')+'Saved',favorites?'selected':'')}</div>`
