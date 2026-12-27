@@ -143,6 +143,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
       final rows = await _client
           .from('jobs')
           .select(_jobSelect)
+          .neq('billing_unit', 'per_day')
           .order('scheduled_start', ascending: true);
       return (rows as List<dynamic>)
           .map((e) => OperatorJob.fromSupabaseMap(e as Map<String, dynamic>))
@@ -158,6 +159,7 @@ class SupabaseOperatorRepository implements OperatorRepository {
       final row = await _client
           .from('jobs')
           .select(_jobSelect)
+          .neq('billing_unit', 'per_day')
           .eq('id', jobId)
           .maybeSingle();
       if (row == null) {

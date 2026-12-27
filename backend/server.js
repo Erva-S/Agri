@@ -154,6 +154,7 @@ function createApp(env = process.env, connect = twilio, understand, db, services
     return app.webhooks(req, res, next)
   })
   const staff = require('./staff-auth')(app, env, store || null)
+  if (mobileOnly && env.MOBILE_STAFF_ENABLED === 'true') require('./mobile/desk')(app,env,staff)
   if (cloud) require('./admin')(app, store, wa, env, staff)
   if (cloud && store.api) require('./operations').install(app,store,auth,staff,env)
   if (cloud && store.api) app.rentals = require('./rentals')(app, store, auth, wa, env, db.connection)

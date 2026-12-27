@@ -87,6 +87,27 @@ module.exports = function mobileApi(app, env, db, valid, origin) {
     }
   }
 
+  app.get('/api/farmer/capacity',rateLimit({windowMs:60000,limit:30}),requireFarmerSession,async(req,res,next)=>{
+    try {
+      const {code,start,village}=req.query
+      const hours=Number(req.query.hours)
+      if(!/^[A-Z_]{1,40}$/.test(code)||typeof village!=='string'||!village.trim()||village.length>100||
+         !Number.isFinite(Date.parse(start))||!Number.isInteger(hours)||hours<1||hours>720) return res.sendStatus(400)
+      const {data,error}=await db.supabase.rpc('mobile_capacity',{
+        service_code:code,begin_at:start,duration_hours:hours,place:village.trim()
+      })
+      if(error) throw error
+      res.json({free:data})
+    } catch(err){next(err)}
+  })
+
+  app.get('/api/farmer/fleet', requireFarmerSession, async (req,res,next) => {
+    try {
+      const fleet = await db.fleet()
+      res.json({...fleet, acresPerBigha:Number(env.ACRES_PER_BIGHA)||null})
+    } catch(err) { next(err) }
+  })
+
   app.get('/api/farmer/services', async (req, res, next) => {
     try {
       res.json({ services: await db.listServices() })

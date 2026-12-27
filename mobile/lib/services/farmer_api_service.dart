@@ -34,6 +34,7 @@ class FarmerFieldModel {
 
 class FarmerBookingModel {
   final String id;
+  final String receipt;
   final String bookingCode;
   final String status;
   final String billingUnit;
@@ -50,6 +51,7 @@ class FarmerBookingModel {
 
   const FarmerBookingModel({
     required this.id,
+    this.receipt = '',
     required this.bookingCode,
     required this.status,
     required this.billingUnit,
@@ -68,7 +70,54 @@ class FarmerBookingModel {
   factory FarmerBookingModel.fromMap(Map<String, dynamic> map) {
     final svc = (map['services'] as Map<String, dynamic>?) ?? {};
     final fld = (map['fields'] as Map<String, dynamic>?) ?? {};
+    final lines = <String>[];
+    final total = map['estimate'] ?? map['total_payable_inr'];
+    num paid = 0;
+    for (final e in map['dharti_events'] ?? []) {
+      final info = e['info'];
+      switch (e['kind']) {
+        case 'invoice':
+          lines.add(
+            "${info['actualAcres']} ac · ${info['hours']} hr · idle ${info['idle']} hr",
+          );
+        case 'issue':
+          lines.add(
+            "Deposit ₹1000 · due ${DateTime.parse(info['due']).toLocal()}",
+          );
+        case 'return':
+          lines.add(
+            "${info['days']} days · late ${info['lateDays']} days ₹${info['lateFee']} · damage ₹${info['damage']} · refund ₹${info['refund']}",
+          );
+        case 'payment':
+        case 'correction':
+          paid += e['amount'] as num;
+          lines.add("${info['method'] ?? 'Correction'} ₹${e['amount']}");
+      }
+    }
+    if (map['position'] != null) lines.add("Queue #${map['position']}");
+    for (final n in map['booking_notifications'] ?? []) {
+      if ((n['body'] ?? '').toString().contains('delay') ||
+          (n['body'] ?? '').toString().contains('Revised')) {
+        lines.add(n['body']);
+      }
+    }
+    if (map['rate'] != null) {
+      lines.add("₹${map['rate']} / ${map['billing_unit']}");
+    }
+    if (total is num) {
+      if (map['status'] == 'completed') {
+        if (total > paid) {
+          lines.add('भुगतान बाकी है · Payment due');
+        }
+        lines.add(
+          'GST ₹0 · Total ₹$total · Due ₹${(total - paid).toStringAsFixed(2)}',
+        );
+      } else if (!['cancelled', 'rejected'].contains(map['status'])) {
+        lines.add('Estimate ₹$total');
+      }
+    }
     return FarmerBookingModel(
+      receipt: lines.join('\n'),
       id: map['id'] as String,
       bookingCode: (map['booking_code'] as String?) ?? '',
       status: (map['status'] as String?) ?? 'requested',
@@ -115,6 +164,39 @@ class FarmerApiService {
 
   final http.Client _client;
   final String _baseUrl;
+
+  Future<int> capacity(
+    String token,
+    String code,
+    DateTime start,
+    int hours,
+    String village,
+  ) async {
+    final uri = Uri.parse('$_baseUrl/api/farmer/capacity').replace(
+      queryParameters: {
+        'code': code,
+        'start': start.toUtc().toIso8601String(),
+        'hours': '$hours',
+        'village': village,
+      },
+    );
+    final response = await _client
+        .get(uri, headers: {'x-farmer-session': token})
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) throw Exception('Unable to check slot');
+    return jsonDecode(response.body)['free'] as int;
+  }
+
+  Future<Map<String, dynamic>> fetchFleet(String token) async {
+    final response = await _client
+        .get(
+          Uri.parse('$_baseUrl/api/farmer/fleet'),
+          headers: {'x-farmer-session': token},
+        )
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) throw Exception('Fleet unavailable');
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 
   /// Validates an existing backend-issued `x-farmer-session` token via
   /// `GET /api/farmer/me`. Rejects expired, revoked, or missing tokens.
